@@ -192,7 +192,7 @@ select {
 
 textarea { resize: vertical; }
 
-form.panel {
+.panel {
   display: grid;
   gap: 18px;
   align-content: start;
@@ -200,6 +200,8 @@ form.panel {
   border-radius: 16px;
   background: white;
 }
+
+.panel a.button { justify-self: start; }
 
 .pair {
   display: grid;

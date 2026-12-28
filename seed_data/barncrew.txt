@@ -1,6 +1,6 @@
 Diana|Right|dright@gmail.com|925-925-6889|password|mgmt
 Tom|Right|tright@gmail.com|925-555-4545|password|mgmt
-Anicka|Jones|msjojoForLife@me.com|510-610-1243|password|volunteer
+Anicka|Jones|msjojoforlife@me.com|510-610-1243|password|volunteer
 Becky|Beckwith|becksbeck23@yahoo.com|650-233-9987|password|volunteer
 Joyce|Patch|jpcool@me.com|925-432-4352|password|volunteer
 Chase|Sanchez|cjsanchez2014@gmail.com|676-933-7680|password|volunteer

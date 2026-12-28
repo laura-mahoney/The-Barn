@@ -169,10 +169,11 @@ if (dogSearch) {
 
 /////////// shift page: one pupdate form per dog
 
-async function savePupdate(event) {
-    event.preventDefault();
+const inDemo = Boolean(document.querySelector(".demo-note"));
+const unsaved = new Set();
 
-    const form = event.target;
+// resolves to whether it saved
+async function savePupdate(form) {
     const card = form.closest(".pupdate");
     const button = form.querySelector("button");
     const problem = form.querySelector(".problem");
@@ -180,6 +181,8 @@ async function savePupdate(event) {
     button.disabled = true;
     problem.textContent = "";
     problem.classList.remove("demo");
+    // anything typed while this is saving makes it unsaved again
+    unsaved.delete(form);
 
     try {
         const answer = await fetch(form.action, {method: "POST", body: new FormData(form)});
@@ -196,19 +199,65 @@ async function savePupdate(event) {
         // from now on this form changes the pupdate it just made
         form.elements["pupdate-id"].value = (await answer.json()).pupdate;
         card.classList.add("done");
-        card.open = false;
-        card.querySelector("summary").focus();
 
         const done = document.querySelectorAll(".pupdate.done").length;
         document.querySelector("#doneCount").textContent = done;
         document.querySelector("#doneBar").value = done;
+        return true;
     } catch (error) {
+        unsaved.add(form);
         problem.textContent = error instanceof TypeError
             ? "Couldn't reach the barn. Check your connection and try again."
             : error.message;
+        return false;
     } finally {
         button.disabled = false;
     }
+}
+
+document.querySelectorAll(".pupdateForm").forEach((form) => {
+    form.addEventListener("input", () => unsaved.add(form));
+    form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (await savePupdate(form) && !unsaved.has(form)) {
+            const card = form.closest(".pupdate");
+            card.open = false;
+            card.querySelector("summary").focus();
+        }
+    });
+});
+
+const generalNotes = document.querySelector("#generalNotes");
+
+if (generalNotes && !inDemo) {
+    generalNotes.addEventListener("input", () => unsaved.add(generalNotes));
+
+    // finishing the shift saves any dog that was written about but not saved
+    generalNotes.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const button = generalNotes.querySelector("button");
+        button.disabled = true;
+
+        for (const form of [...unsaved].filter((form) => form !== generalNotes)) {
+            if (!await savePupdate(form)) {
+                const card = form.closest(".pupdate");
+                card.open = true;
+                card.scrollIntoView();
+                button.disabled = false;
+                return;
+            }
+        }
+
+        unsaved.clear();
+        generalNotes.submit();
+    });
+
+    // the browser asks before leaving with something unsaved
+    window.addEventListener("beforeunload", (event) => {
+        if (unsaved.size) {
+            event.preventDefault();
+        }
+    });
 }
 
 // a link to one dog opens its form
@@ -223,5 +272,3 @@ const openLinkedDog = () => {
 
 window.addEventListener("hashchange", openLinkedDog);
 openLinkedDog();
-
-document.querySelectorAll(".pupdateForm").forEach((form) => form.addEventListener("submit", savePupdate));

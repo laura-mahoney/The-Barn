@@ -7,11 +7,13 @@ from datetime import date, datetime, timedelta
 from functools import wraps
 
 import bcrypt
-from flask import Flask, flash, g, jsonify, redirect, render_template, request, session, url_for
+from flask import Flask, abort, flash, g, jsonify, redirect, render_template, request, session, url_for
 from jinja2 import StrictUndefined
 from sqlalchemy import case, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
+from werkzeug.exceptions import HTTPException
+from werkzeug.routing import IntegerConverter
 from werkzeug.utils import secure_filename
 
 from model import (Activity, Barncrew, Command, Dog, DogPupdate, Kennel, KennelStay, Shift, ShiftCrew, ShiftPupdate,
@@ -36,6 +38,20 @@ app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 
 # For a public site: visitors look around as the first crew member, and nobody can change anything
 app.config['DEMO_MODE'] = 'DEMO_MODE' in os.environ
+
+
+# the biggest id a database column can hold
+BIGGEST_ID = 2**31 - 1
+
+
+class RowId(IntegerConverter):
+    """An id in an address. One too big to exist is a page that isn't there."""
+
+    def __init__(self, *args, **options):
+        super().__init__(*args, **{'max': BIGGEST_ID, **options})
+
+
+app.url_map.converters['int'] = RowId
 
 
 # helpers
@@ -73,6 +89,14 @@ def login_required(view):
 
 
 @app.before_request
+def refuse_null_characters():
+    """No keyboard types them, and PostgreSQL can't store them"""
+
+    if any('\0' in value for values in request.form.listvalues() for value in values):
+        abort(400)
+
+
+@app.before_request
 def protect_demo():
     """In demo mode, turn away every request that could change something, whoever sends it"""
 
@@ -99,13 +123,70 @@ def protect_demo():
     return redirect('/thebarn')
 
 
+@app.after_request
+def add_security_headers(response):
+    """Tell browsers what this site never does, so nobody else can make it"""
+
+    response.headers['Content-Security-Policy'] = (
+        "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/d3@7.9.0/; "
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; "
+        "img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+    response.headers['X-Frame-Options'] = 'DENY'
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['Referrer-Policy'] = 'same-origin'
+
+    # hosts like Render handle https themselves, and say so in this header
+    if request.is_secure or request.headers.get('X-Forwarded-Proto') == 'https':
+        response.headers['Strict-Transport-Security'] = 'max-age=31536000'
+
+    return response
+
+
+@app.errorhandler(HTTPException)
+def show_error(error):
+    """An error page with a way back. Also used for crashes, which arrive here as a 500."""
+
+    title, message = {
+        404: ("Nothing here", "That page doesn't exist, or it has been removed."),
+        413: ("That file is too big", "Photos can be up to 16 MB. Go back and choose a smaller one."),
+        500: ("Something went wrong", "That's our fault, not yours. Go back and try again."),
+    }.get(error.code, ("That didn't work", "Go back and try again."))
+
+    if request.path.endswith('.json'):
+        return jsonify({'error': message}), error.code
+
+    return render_template("error.html", title=title, message=message), error.code
+
+
 def to_int(value):
-    """Turn a form value into an int, or None if it is missing or not a number"""
+    """Turn a form value into an int, or None if it is missing, not a number, or too big for the database"""
 
     try:
-        return int(value)
+        number = int(value)
     except (TypeError, ValueError):
         return None
+    return number if abs(number) <= BIGGEST_ID else None
+
+
+def to_day(value):
+    """Turn a form's date into a date. Raises ValueError if it's missing or looks like a typing mistake."""
+
+    day = date.fromisoformat(value or "")
+
+    # the server's clock can be a day behind the barn's
+    if not 2000 <= day.year or day > date.today() + timedelta(days=1):
+        raise ValueError("Not a likely date")
+    return day
+
+
+def shift_from_form():
+    """When the shift was and how long it took, from the form. Raises ValueError if the date or time is wrong."""
+
+    day = to_day(request.form.get("date"))
+    start = datetime.strptime(request.form.get("time", ""), "%H:%M").time()
+    hours = to_int(request.form.get("hours"))
+
+    return {'date_time': datetime.combine(day, start), 'hours': hours if hours in range(1, 25) else None}
 
 
 def get_by_id(model, value):
@@ -273,7 +354,7 @@ def register_form():
 def register_process():
     """Process registration"""
 
-    email = request.form.get("email", "").strip()
+    email = request.form.get("email", "").strip().lower()
     password = request.form.get("password", "")
     fname = request.form.get("fname", "").strip()
     lname = request.form.get("lname", "").strip()
@@ -315,7 +396,7 @@ def sign_in_form():
 def sign_in_process():
     """Process login"""
 
-    email = request.form.get("email", "").strip()
+    email = request.form.get("email", "").strip().lower()
     password = request.form.get("password", "")
 
     crew = Barncrew.query.filter_by(email=email).first()
@@ -377,17 +458,14 @@ def create_shift():
     """Creates a shift, then opens the page for adding notes to it"""
 
     try:
-        date_time = datetime.strptime(request.form.get("date", "") + " " + request.form.get("time", ""),
-                                      "%Y-%m-%d %H:%M")
+        details = shift_from_form()
     except ValueError:
-        flash("Please Choose a Date and Time for the Shift", 'error')
+        flash("Please Choose a Time and a Date That Isn't in the Future", 'error')
         return redirect("/thebarn")
 
-    hours = to_int(request.form.get("hours"))
     support = Barncrew.query.filter(Barncrew.crew_id.in_(ids_from_form("support") - {g.crew.crew_id}))
 
-    new_shift = Shift(date_time=date_time, hours=hours if hours in range(1, 25) else None,
-                      crew=[ShiftCrew(crew_id=g.crew.crew_id, role="lead")]
+    new_shift = Shift(**details, crew=[ShiftCrew(crew_id=g.crew.crew_id, role="lead")]
                       + [ShiftCrew(crew_id=member.crew_id, role="support") for member in support])
     db.session.add(new_shift)
     db.session.commit()
@@ -430,6 +508,37 @@ def shift_page(shift_id):
     shift = db.get_or_404(Shift, shift_id)
 
     return render_template("shift.html", shift=shift, pupdates=get_pupdates(shift_id=shift_id))
+
+
+@app.route('/shifts/<int:shift_id>', methods=['POST'])
+@login_required
+def change_shift(shift_id):
+    """Correct when a shift was, or delete one that was started by mistake"""
+
+    shift = db.get_or_404(Shift, shift_id)
+
+    if request.form.get("action") == "delete":
+        # other people's notes shouldn't disappear with it
+        if shift.pupdate or shift.dog_pupdates:
+            flash("A Shift With Pupdates Can't Be Deleted", 'error')
+            return redirect(url_for('shift_page', shift_id=shift_id))
+
+        db.session.delete(shift)
+        db.session.commit()
+        flash("Shift Deleted", 'message')
+        return redirect("/shifts")
+
+    try:
+        details = shift_from_form()
+    except ValueError:
+        flash("Please Choose a Time and a Date That Isn't in the Future", 'error')
+        return redirect(url_for('shift_page', shift_id=shift_id))
+
+    shift.date_time, shift.hours = details['date_time'], details['hours']
+    db.session.commit()
+
+    flash("Shift Changed", 'message')
+    return redirect(url_for('shift_page', shift_id=shift_id))
 
 
 @app.route("/dog/notes.json", methods=['POST'])
@@ -531,9 +640,9 @@ def change_home(dog_id):
         return redirect(url_for('dog_page', dog_id=dog_id))
 
     try:
-        day = date.fromisoformat(request.form.get("date", ""))
+        day = to_day(request.form.get("date"))
     except ValueError:
-        return reject("Please Choose a Date")
+        return reject("Please Choose a Date That Isn't in the Future")
 
     if not adopted and kennel is None:
         return reject("Please Choose a Kennel")
@@ -615,14 +724,18 @@ def add_dog():
 
     try:
         age = float(request.form.get('age', ''))
-        intake_date = date.fromisoformat(request.form.get('intake_date', ''))
     except ValueError:
         return reject('Please Complete Missing Information')
+
+    try:
+        intake_date = to_day(request.form.get('intake_date'))
+    except ValueError:
+        return reject("Please Choose an Intake Date That Isn't in the Future")
 
     if not 0 <= age <= 40:
         return reject('Please Enter an Age Between 0 and 40')
 
-    if Dog.query.filter_by(dog_name=dog_name).first() is not None:
+    if Dog.query.filter(func.lower(Dog.dog_name) == dog_name.lower()).first() is not None:
         return reject('Dog Name is Taken, Please Choose Another')
 
     file = request.files.get('new_dog_pic')

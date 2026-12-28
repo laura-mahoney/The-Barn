@@ -1,5 +1,6 @@
 import os
 import sys
+from datetime import date
 
 import bcrypt
 import pytest
@@ -8,6 +9,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 import seed
+import server
 from model import Barncrew, connect_to_db, db
 from server import app
 
@@ -19,6 +21,18 @@ def database(tmp_path_factory):
     path = tmp_path_factory.mktemp("db") / "test.db"
     connect_to_db(app, os.environ.get("TEST_DATABASE_URL", "sqlite:///%s" % path))
     app.config["TESTING"] = True
+
+
+@pytest.fixture(autouse=True)
+def today(monkeypatch):
+    """Makes it 2028 in every test, so dates after the starting data aren't in the future"""
+
+    class Today(date):
+        @classmethod
+        def today(cls):
+            return date(2028, 1, 1)
+
+    monkeypatch.setattr(server, "date", Today)
 
 
 @pytest.fixture

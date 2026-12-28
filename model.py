@@ -10,7 +10,7 @@ import os
 import sqlite3
 
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import CheckConstraint, Engine, Index, MetaData, UniqueConstraint, event, text
+from sqlalchemy import CheckConstraint, Engine, Index, MetaData, UniqueConstraint, event, func, text
 
 # every constraint gets a predictable name, so migrations can refer to it
 db = SQLAlchemy(metadata=MetaData(naming_convention={
@@ -44,6 +44,8 @@ class Barncrew(db.Model):
     """A volunteer or staff member"""
 
     __tablename__ = "barncrew"
+    # so nobody gets a second account by typing a capital letter
+    __table_args__ = (CheckConstraint("email = lower(email)", name="email_lowercase"),)
 
     crew_id = db.Column(db.Integer, primary_key=True)
     fname = db.Column(db.String(20), nullable=False)
@@ -80,7 +82,7 @@ class Dog(db.Model):
     __table_args__ = (CheckConstraint("gender IN ('Female', 'Male')", name="gender"),)
 
     dog_id = db.Column(db.Integer, primary_key=True)
-    dog_name = db.Column(db.String(20), unique=True, nullable=False)
+    dog_name = db.Column(db.String(20), nullable=False)
     breed = db.Column(db.String(60), nullable=False)
     gender = db.Column(db.String(10), nullable=False)
     altered = db.Column(db.Boolean, nullable=False)
@@ -122,6 +124,10 @@ class Dog(db.Model):
 
         return cls.stays.any((KennelStay.start_date <= day)
                              & (KennelStay.end_date.is_(None) | (KennelStay.end_date >= day)))
+
+
+# Lolo and LOLO would be the same dog
+Index("uq_dog_dog_name_any_case", func.lower(Dog.dog_name), unique=True)
 
 
 class KennelStay(db.Model):

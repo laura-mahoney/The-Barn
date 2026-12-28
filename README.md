@@ -107,6 +107,8 @@ The choices behind it:
   its first kennel stay.
 - **A dog can't be its own playmate.** `dog_pupdate_playmate` repeats the pupdate's dog so a check can compare the
   two, and a two-column foreign key stops the copy from ever disagreeing with the pupdate.
+- **Capital letters don't make a new person or dog.** Emails are stored in lower case, and a unique index on
+  `lower(dog_name)` treats Lolo and LOLO as one dog.
 - **Friendships are derived, not stored.** They come from who each dog played with, so they can't drift out of date.
 
 The database enforces these itself, on PostgreSQL and SQLite, and `tests/test_database.py` checks that it does.

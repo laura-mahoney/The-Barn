@@ -25,5 +25,7 @@ else:
         if engine.dialect.name == "sqlite":
             connection.exec_driver_sql("PRAGMA foreign_keys = OFF")
             connection.commit()
+            # keeps an upgrade that fails from being left half done
+            connection.exec_driver_sql("BEGIN")
         run(connection)
         connection.commit()

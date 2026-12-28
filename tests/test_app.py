@@ -76,6 +76,14 @@ def test_register_rejects_blanks_and_accepts_long_emails(client):
     assert Barncrew.query.count() == before + 1
 
 
+def test_capital_letters_in_an_email_do_not_matter(client):
+    details = {"email": "Me@Example.com", "password": "x", "fname": "New", "lname": "Crew"}
+    client.post("/register", data=details)
+    assert client.post("/register", data=details | {"email": "me@example.com"}).location == "/register"
+    for email in ("me@example.com", "ME@EXAMPLE.COM"):
+        assert client.post("/sign_in", data={"email": email, "password": "x"}).location == "/thebarn"
+
+
 def test_register_rejects_passwords_bcrypt_cannot_hash(client):
     before = Barncrew.query.count()
     answer = client.post("/register", data={"email": "new@example.com", "password": "x" * 73,
@@ -86,7 +94,7 @@ def test_register_rejects_passwords_bcrypt_cannot_hash(client):
 
 @pytest.mark.parametrize("method, path, status", [
     ("get", "/thebarn", 302), ("post", "/addnotes", 302), ("get", "/addnotes/1", 302),
-    ("post", "/submitnotes", 302), ("post", "/adddog", 302), ("post", "/dog/notes.json", 401),
+    ("post", "/submitnotes", 302), ("post", "/shifts/1", 302), ("post", "/adddog", 302), ("post", "/dog/notes.json", 401),
     ("get", "/friends.json", 401), ("get", "/friends", 302), ("get", "/dogs/1", 302), ("get", "/adddog", 302)])
 def test_signed_out_visitors_are_turned_away(client, method, path, status):
     assert getattr(client, method)(path).status_code == status
@@ -123,6 +131,7 @@ def test_demo_changes_nothing(demo, barn):
     forms = {"/register": {"email": "new@example.com", "password": "x", "fname": "New", "lname": "Crew"},
              "/addnotes": {"date": "2026-01-01", "time": "09:00"},
              "/dogs/<int:dog_id>/home": {"kennel": "adopted", "date": "2026-01-01"},
+             "/shifts/<int:shift_id>": {"date": "2026-01-01", "time": "09:00"},
              "/submitnotes": {"shift-id": "1", "notes": "Changed"},
              "/dog/notes.json": {"shift-id": "1", "dog-id": "1", "pupdatenotes": "Changed"},
              "/adddog": new_dog(),
@@ -133,7 +142,7 @@ def test_demo_changes_nothing(demo, barn):
     assert set(forms) == {rule.rule for rule in barn.url_map.iter_rules() if rule.methods - {"GET", "HEAD", "OPTIONS"}}
 
     for path, form in forms.items():
-        assert demo.post(path.replace("<int:dog_id>", "1"), data=form).status_code in (302, 403)
+        assert demo.post(path.replace("<int:dog_id>", "1").replace("<int:shift_id>", "1"), data=form).status_code in (302, 403)
 
     db.session.expire_all()
     assert everything() == before
@@ -414,6 +423,89 @@ def test_last_names_are_never_shown(crew):
         assert f"{member.fname} {member.lname}" not in pages
 
 
+# mistakes and odd input
+
+@pytest.mark.parametrize("when", ["2062-12-28", "0001-01-01", "2028-01-03", "soon"])
+def test_a_shift_date_has_to_be_likely(crew, when):
+    assert crew.post("/addnotes", data={"date": when, "time": "09:00"}).location == "/thebarn"
+    assert crew.post("/shifts/1", data={"date": when, "time": "09:00"}).location == "/shifts/1"
+    assert Shift.query.count() == 9 and db.session.get(Shift, 1).date_time.year == 2026
+
+
+def test_a_shift_can_be_corrected(crew):
+    page = crew.get("/shifts/1").text
+    assert 'value="2026-11-11"' in page and 'value="17:00"' in page and "Delete this" not in page
+    crew.post("/shifts/1", data={"date": "2026-11-10", "time": "16:30", "hours": "2"})
+    db.session.expire_all()
+    shift = db.session.get(Shift, 1)
+    assert (shift.date_time.isoformat(), shift.hours) == ("2026-11-10T16:30:00", 2)
+    assert crew.post("/shifts/999", data={}).status_code == 404
+
+
+def test_only_an_empty_shift_can_be_deleted(crew, shift_id):
+    assert "Delete this empty shift" in crew.get(f"/shifts/{shift_id}").text
+    pupdate(crew, shift_id)
+    assert "Delete this" not in crew.get(f"/shifts/{shift_id}").text
+    crew.post(f"/shifts/{shift_id}", data={"action": "delete"})
+    assert db.session.get(Shift, shift_id)
+
+    DogPupdate.query.filter_by(shift_id=shift_id).delete()
+    db.session.commit()
+    assert crew.post(f"/shifts/{shift_id}", data={"action": "delete"}).location == "/shifts"
+    db.session.expire_all()
+    assert db.session.get(Shift, shift_id) is None
+
+
+def test_numbers_too_big_for_the_database(crew, shift_id):
+    big = "9" * 23
+    for path in ("/dogs/", "/shifts/", "/addnotes/"):
+        assert crew.get(path + big).status_code == 404
+    assert crew.get("/friends.json?dog=" + big).status_code == 200
+    assert pupdate(crew, shift_id, playmate=[big]).status_code == 200
+    assert crew.post("/dog/notes.json", data={"shift-id": big, "dog-id": big}).status_code == 400
+    assert crew.post("/dogs/1/home", data={"kennel": big, "date": "2027-01-01"}).status_code == 302
+    assert crew.post("/addnotes", data={"date": "2027-01-01", "time": "09:00", "support": [big]}).status_code == 302
+
+
+def test_null_characters_are_refused(crew, shift_id):
+    answer = pupdate(crew, shift_id, pupdatenotes="a\0b")
+    assert answer.status_code == 400 and "error" in answer.json
+
+
+def test_errors_have_a_way_back(client, crew, monkeypatch):
+    page = crew.get("/nope")
+    assert page.status_code == 404 and "Nothing here" in page.text and 'href="/thebarn"' in page.text
+
+    def crash():
+        raise RuntimeError("secret detail")
+
+    monkeypatch.setattr(server, "get_latest_shift", crash)
+    monkeypatch.setitem(server.app.config, "PROPAGATE_EXCEPTIONS", False)
+    page = crew.get("/thebarn")
+    assert page.status_code == 500 and "Something went wrong" in page.text and "secret detail" not in page.text
+
+
+def test_a_photo_can_be_too_big(crew, monkeypatch):
+    monkeypatch.setitem(server.app.config, "MAX_CONTENT_LENGTH", 1000)
+    answer = crew.post("/adddog", data=new_dog(photo=JPG + b"0" * 2000), content_type="multipart/form-data")
+    assert answer.status_code == 413 and "too big" in answer.text
+
+
+def test_an_adopted_dog_is_not_still_at_the_barn(crew):
+    assert "At the barn since" in crew.get("/dogs/1").text
+    crew.post("/dogs/1/home", data={"kennel": "adopted", "date": "2027-01-10"})
+    page = crew.get("/dogs/1").text
+    assert "At the barn since" not in page and "Came to the barn" in page
+
+
+def test_security_headers(client):
+    headers = client.get("/", headers={"X-Forwarded-Proto": "https"}).headers
+    assert headers["X-Frame-Options"] == "DENY" and headers["X-Content-Type-Options"] == "nosniff"
+    assert "frame-ancestors 'none'" in headers["Content-Security-Policy"]
+    assert "Strict-Transport-Security" in headers
+    assert "Strict-Transport-Security" not in client.get("/").headers
+
+
 # adding dogs
 
 def test_add_dog(crew, barn):
@@ -428,7 +520,8 @@ def test_add_dog(crew, barn):
 
 @pytest.mark.parametrize("changes", [
     {"dog_name": ""}, {"dog_name": "Lolo"}, {"gender": "Gender"}, {"altered": "Altered"}, {"age": "old"},
-    {"age": "nan"}, {"kennel": ""}, {"intake_date": ""}, {"photo": b"not an image"}])
+    {"age": "nan"}, {"kennel": ""}, {"intake_date": ""}, {"dog_name": "LOLO"},
+    {"intake_date": "2099-01-01"}, {"intake_date": "0001-01-01"}, {"kennel": "9" * 23}, {"photo": b"not an image"}])
 def test_add_dog_rejects_bad_details(crew, barn, changes):
     answer = crew.post("/adddog", data=new_dog(**changes), content_type="multipart/form-data")
     assert answer.status_code == 400

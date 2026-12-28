@@ -9,6 +9,27 @@
         <p>{{ shift.date_time|clock }}{% if shift.hours %}, {{ shift.hours|hours }}{% endif %}{% if shift.crew %}, by {{ shift.crew_names|names }}{% endif %}</p>
         <a class="button quiet" href="{{ url_for('shift_notes', shift_id=shift.shift_id) }}">Write or change pupdates</a>
     </div>
+    <details class="more">
+        <summary>Fix the date or time</summary>
+        <form class="home" method="POST">
+            <div class="pair">
+                <label>Date <input type="date" name="date" value="{{ shift.date_time.date().isoformat() }}" required></label>
+                <label>Time <input type="time" name="time" value="{{ shift.date_time.strftime('%H:%M') }}" required></label>
+                <label>Length
+                    <select name="hours">
+                        <option value="">Not sure</option>
+                        {% for hours in range(1, [9, (shift.hours or 0) + 1]|max) %}<option value="{{ hours }}" {{ 'selected' if hours == shift.hours }}>{{ hours|hours }}</option>{% endfor %}
+                    </select>
+                </label>
+            </div>
+            <div class="actions">
+                <button class="button">Save</button>
+                {% if not shift.pupdate and not pupdates %}
+                <button class="button quiet" name="action" value="delete" formnovalidate>Delete this empty shift</button>
+                {% endif %}
+            </div>
+        </form>
+    </details>
 
     <h2>Shift pupdate</h2>
     <p class="shift-notes">{{ shift.pupdate.notes if shift.pupdate else "Nobody wrote about the barn as a whole on this shift." }}</p>

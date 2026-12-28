@@ -14,7 +14,7 @@
             <div><dt>Altered</dt><dd>{{ "Yes" if dog.altered else "No" }}</dd></div>
             {% if dog.adopted_on %}<div><dt>Adopted</dt><dd>{{ dog.adopted_on|day }}</dd></div>
             {% elif dog.kennel %}<div><dt>Kennel</dt><dd>{{ dog.kennel.kennel_id }}</dd></div>{% endif %}
-            <div><dt>At the barn since</dt><dd>{{ dog.intake_date|day }}</dd></div>
+            <div><dt>{{ "Came to the barn" if dog.adopted_on else "At the barn since" }}</dt><dd>{{ dog.intake_date|day }}</dd></div>
         </dl>
     </div>
 </section>

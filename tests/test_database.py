@@ -13,7 +13,7 @@ from alembic.migration import MigrationContext
 from sqlalchemy.exc import IntegrityError
 
 import seed
-from model import (Activity, Command, CommandScore, Dog, DogPupdate, KennelStay, Shift, ShiftCrew, ShiftPupdate, db,
+from model import (Activity, Barncrew, Command, CommandScore, Dog, DogPupdate, KennelStay, Shift, ShiftCrew, ShiftPupdate, db,
                    dog_pupdate_playmate)
 
 
@@ -32,6 +32,8 @@ from model import (Activity, Command, CommandScore, Dog, DogPupdate, KennelStay,
     lambda: KennelStay(dog_id=1, kennel_id=2, start_date=date(2016, 1, 1), end_date=date(2016, 1, 2)),  # no reason
     lambda: Shift(date_time=datetime(2026, 1, 1), hours=0),
     lambda: Activity(label="Fetch"),
+    lambda: Barncrew(fname="A", lname="B", email="Capital@example.com", password="x"),
+    lambda: Dog(dog_name="LOLO", breed="Mutt", gender="Male", altered=True, birth_date=date(2026, 1, 1), dog_pic="a.jpg"),
 ])
 def test_the_database_refuses(barn, row):
     db.session.add(row())
@@ -199,6 +201,22 @@ def test_a_length_that_makes_no_sense_stops_the_migration(no_tables):
     with pytest.raises(ValueError, match="ages"):
         seed.update_tables(no_tables)
     assert "dogshift" in sa.inspect(no_tables).get_table_names()
+
+
+def test_names_that_only_differ_in_capitals_stop_the_migration(no_tables):
+    tables = old_tables(no_tables)
+    with no_tables.begin() as connection:
+        for i, email in enumerate(("a@example.com", "A@example.com"), 1):
+            connection.execute(tables["barncrew"].insert().values(crew_id=i, fname="A", lname="B", email=email, password="x"))
+    before = set(sa.inspect(no_tables).get_table_names())
+    with pytest.raises(ValueError, match="A@example.com"):
+        seed.update_tables(no_tables)
+    assert set(sa.inspect(no_tables).get_table_names()) == before    # not left half done
+
+    with no_tables.begin() as connection:
+        connection.execute(sa.text("UPDATE barncrew SET email = 'B@Example.com' WHERE crew_id = 2"))
+    seed.update_tables(no_tables)
+    assert {member.email for member in Barncrew.query} == {"a@example.com", "b@example.com"}
 
 
 # the README

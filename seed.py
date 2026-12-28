@@ -29,23 +29,31 @@ def update_tables(engine):
     config = Config(os.path.join(os.path.dirname(os.path.abspath(__file__)), "alembic.ini"))
 
     with engine.connect() as connection:
+        sqlite = engine.dialect.name == "sqlite"
+
         # rebuilding a SQLite table drops it for a moment, which foreign keys would forbid
-        if engine.dialect.name == "sqlite":
+        if sqlite:
             connection.exec_driver_sql("PRAGMA foreign_keys = OFF")
             connection.commit()
 
-        config.attributes["connection"] = connection
-        tables = sa.inspect(connection).get_table_names()
+        try:
+            # without this, SQLite would keep the first half of an upgrade that fails
+            if sqlite:
+                connection.exec_driver_sql("BEGIN")
 
-        # a database from before there were migrations already has the original tables
-        if "dogshift" in tables and "alembic_version" not in tables:
-            alembic.stamp(config, "0001")
+            config.attributes["connection"] = connection
+            tables = sa.inspect(connection).get_table_names()
 
-        alembic.upgrade(config, "head")
-        connection.commit()
+            # a database from before there were migrations already has the original tables
+            if "dogshift" in tables and "alembic_version" not in tables:
+                alembic.stamp(config, "0001")
 
-        if engine.dialect.name == "sqlite":
-            connection.exec_driver_sql("PRAGMA foreign_keys = ON")
+            alembic.upgrade(config, "head")
+            connection.commit()
+        finally:
+            connection.rollback()
+            if sqlite:
+                connection.exec_driver_sql("PRAGMA foreign_keys = ON")
 
 
 def load_activities_and_commands():
