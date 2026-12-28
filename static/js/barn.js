@@ -12,6 +12,22 @@ if (newShift) {
     newShift.time.value = `${two(now.getHours())}:${two(now.getMinutes())}`;
 }
 
+// on phones, a link at the top saves scrolling past every dog
+const startLink = document.querySelector(".jump a");
+
+if (startLink) {
+    startLink.addEventListener("click", () => { document.querySelector("#startShift").open = true; });
+}
+
+// a browser can bring this page back from memory, with dogs on it that have been done since
+if (document.querySelector("#latestShift")) {
+    window.addEventListener("pageshow", (event) => {
+        if (event.persisted) {
+            location.reload();
+        }
+    });
+}
+
 const crewPicker = document.querySelector("#crewPicker");
 
 if (crewPicker) {
@@ -194,5 +210,18 @@ async function savePupdate(event) {
         button.disabled = false;
     }
 }
+
+// a link to one dog opens its form
+const openLinkedDog = () => {
+    // :target isn't set yet when a page first runs its scripts
+    const card = document.getElementById(location.hash.slice(1));
+    if (card?.matches(".pupdate")) {
+        card.open = true;
+        card.scrollIntoView();
+    }
+};
+
+window.addEventListener("hashchange", openLinkedDog);
+openLinkedDog();
 
 document.querySelectorAll(".pupdateForm").forEach((form) => form.addEventListener("submit", savePupdate));

@@ -90,7 +90,7 @@ def protect_demo():
         return jsonify({'demo': True, 'error': "This is a demo, so your pupdate wasn't saved."}), 403
 
     if request.endpoint == 'create_shift':
-        latest = Shift.query.order_by(Shift.date_time.desc()).first()
+        latest = get_latest_shift()
         if latest:
             flash("The demo can't start a new shift, so here's a past one to try", 'message')
             return redirect(url_for('shift_notes', shift_id=latest.shift_id))
@@ -176,6 +176,22 @@ def get_pupdates(**which):
                      selectinload(DogPupdate.dog), selectinload(DogPupdate.activities),
                      selectinload(DogPupdate.playmates),
                      selectinload(DogPupdate.scores)).all())
+
+
+def get_latest_shift():
+    return Shift.query.order_by(Shift.date_time.desc(), Shift.shift_id.desc()).first()
+
+
+def get_shift_dogs(shift):
+    """The dogs to write about on a shift, and {dog_id: pupdate} for the ones that are done"""
+
+    saved = {pupdate.dog_id: pupdate for pupdate in get_pupdates(shift_id=shift.shift_id)}
+
+    # the dogs who lived here that day, and any others already written about
+    mentioned = saved.keys() | {friend.dog_id for pupdate in saved.values() for friend in pupdate.playmates}
+    dogs = Dog.query.filter(Dog.at_barn_on(shift.date_time.date()) | Dog.dog_id.in_(mentioned))
+
+    return dogs.order_by(Dog.dog_name).all(), saved
 
 
 def get_latest_notes():
@@ -327,15 +343,23 @@ def sign_in_process():
 @app.route('/thebarn')
 @login_required
 def logged_in():
-    """The dashboard: latest shift notes and all of the dogs"""
+    """The dashboard: the latest shift, who still needs a pupdate on it, and all of the dogs"""
 
-    return render_template("barn.html",
+    shift = get_latest_shift()
+    shift_dogs, saved = get_shift_dogs(shift) if shift else ([], {})
+
+    page = render_template("barn.html",
                            crew=g.crew,
                            dogs=Dog.query.order_by(Dog.dog_name).options(selectinload(Dog.stays)).all(),
                            latest_notes=get_latest_notes(),
                            all_crew=Barncrew.query.order_by(Barncrew.fname, Barncrew.lname).all(),
-                           recent_shift=Shift.query.order_by(Shift.date_time.desc()).first(),
+                           shift=shift,
+                           shift_dogs=shift_dogs,
+                           waiting=[dog for dog in shift_dogs if dog.dog_id not in saved],
                            written_shift=Shift.query.join(Shift.pupdate).order_by(Shift.date_time.desc()).first())
+
+    # going back here after saving a pupdate must not show the old list of dogs
+    return page, {'Cache-Control': 'no-store'}
 
 
 @app.route('/logout')
@@ -379,13 +403,9 @@ def shift_notes(shift_id):
 
     shift = db.get_or_404(Shift, shift_id)
 
-    saved = {pupdate.dog_id: pupdate for pupdate in get_pupdates(shift_id=shift_id)}
+    dogs, saved = get_shift_dogs(shift)
 
-    # the dogs who lived here that day, and any others already written about
-    mentioned = saved.keys() | {friend.dog_id for pupdate in saved.values() for friend in pupdate.playmates}
-    dogs = Dog.query.filter(Dog.at_barn_on(shift.date_time.date()) | Dog.dog_id.in_(mentioned))
-
-    return render_template("addnotes.html", shift=shift, saved=saved, dogs=dogs.order_by(Dog.dog_name).all(),
+    return render_template("addnotes.html", shift=shift, saved=saved, dogs=dogs,
                            activities=Activity.query.order_by(Activity.activity_id).all(),
                            commands=Command.query.order_by(Command.command_id).all())
 

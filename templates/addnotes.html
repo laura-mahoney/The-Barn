@@ -12,7 +12,7 @@
     <h2>Dog pupdates</h2>
     {% for dog in dogs %}
     {% set p = saved.get(dog.dog_id) %}
-    <details class="pupdate {{ 'done' if dog.dog_id in saved }}" name="pupdate">
+    <details class="pupdate {{ 'done' if dog.dog_id in saved }}" id="dog-{{ dog.dog_id }}" name="pupdate">
         <summary>
             <img src="{{ url_for('static', filename='images/' + dog.photo) }}" alt="" width="288" height="288" loading="lazy">
             <span>{{ dog.dog_name }}</span>

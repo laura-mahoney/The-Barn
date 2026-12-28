@@ -10,6 +10,8 @@ change is saved.
 
 ## What it does
 
+- **The barn page:** made for a phone. It opens on the latest shift, and tapping a dog that still needs a pupdate
+  opens its form.
 - **Shift pupdates:** start a shift, name who helped, and tell the next crew how the barn is doing.
 - **Past shifts:** look back at any shift, with its shift pupdate and every dog pupdate.
 - **Dog pupdates:** for each dog, log activities, playmates and notes, and score seven commands from 1 to 5.

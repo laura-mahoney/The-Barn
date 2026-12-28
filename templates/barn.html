@@ -2,54 +2,71 @@
 {% block title %}The barn{% endblock %}
 {% block content %}
 <section class="today">
-    <div>
-        <h1>Welcome to The Barn, {{ crew.fname }}</h1>
-        {% if written_shift %}
-        <h2>Latest shift pupdate <small>{{ written_shift.date_time|day }}, {{ written_shift.date_time|clock }}</small></h2>
-        <p class="shift-notes">{{ written_shift.pupdate.notes }}</p>
-        {% elif recent_shift %}
-        <p>Nobody has written a shift pupdate yet.</p>
-        {% else %}
-        <p>No shifts yet. Start the first one here.</p>
+    <div class="latest-shift" id="latestShift">
+        <p>Welcome to The Barn, {{ crew.fname }}</p>
+        {% if shift %}
+        <h1>Latest shift</h1>
+        <p><a href="{{ url_for('shift_page', shift_id=shift.shift_id) }}">{{ shift.date_time|day }}, {{ shift.date_time|clock }}</a>{% if shift.crew %}, by {{ shift.crew_names|names }}{% endif %}</p>
+        <p class="jump"><a href="#startShift">Start a new shift</a></p>
+        <progress max="{{ shift_dogs|length or 1 }}" value="{{ shift_dogs|length - waiting|length }}" aria-label="Dogs done"></progress>
+        {% if waiting %}
+        <h2>{{ waiting|length }} of {{ shift_dogs|length }} dogs still need{{ "s" if waiting|length == 1 }} a pupdate</h2>
+        <ul class="waiting">
+            {% for dog in waiting %}
+            <li><a href="{{ url_for('shift_notes', shift_id=shift.shift_id) }}#dog-{{ dog.dog_id }}"><img src="{{ url_for('static', filename='images/' + dog.photo) }}" alt="" width="288" height="288">{{ dog.dog_name }}</a></li>
+            {% endfor %}
+        </ul>
+        {% elif shift_dogs %}
+        <h2>Every dog has a pupdate</h2>
         {% endif %}
-        {% if recent_shift %}
-        <p class="shift-links">
-            <a href="{{ url_for('shift_page', shift_id=recent_shift.shift_id) }}">Last shift, {{ recent_shift.date_time|day }} at {{ recent_shift.date_time|clock }}</a>
-            <a href="/shifts">All past shifts</a>
-        </p>
+        {% if not shift.pupdate %}
+        <p><a href="{{ url_for('shift_notes', shift_id=shift.shift_id) }}#generalNotes">Write the shift pupdate</a> to tell the next crew how the barn is doing.</p>
+        {% endif %}
+        {% else %}
+        <h1>No shifts yet</h1>
+        <p>Start the first one here.</p>
         {% endif %}
     </div>
-    <form class="panel" id="newShift" action="/addnotes" method="POST">
-        <h2>Start a shift</h2>
-        <div class="pair">
-            <label>Date <input type="date" name="date" required></label>
-            <label>Time <input type="time" name="time" required></label>
-        </div>
-        <label>Length
-            <select name="hours">
-                <option value="">Not sure yet</option>
-                {% for hours in range(1, 9) %}<option value="{{ hours }}">{{ hours|hours }}</option>{% endfor %}
-            </select>
-        </label>
-        {# the ticked boxes are what gets sent. The search ticks them, and without JavaScript they show instead. #}
-        <fieldset class="toggles" id="crewBoxes">
-            <legend>Working with</legend>
-            {% for member in all_crew if member.crew_id != crew.crew_id %}
-            <label><input type="checkbox" name="support" value="{{ member.crew_id }}"><span>{{ member.short_name }}</span></label>
-            {% endfor %}
-        </fieldset>
-        <div class="picker" id="crewPicker" hidden>
-            <label for="crewSearch">Working with</label>
-            <ul class="picked" id="pickedCrew" aria-label="Also on this shift"></ul>
-            <div class="finder">
-                <input type="text" id="crewSearch" placeholder="Search for a crew member" autocomplete="off" autocapitalize="off" spellcheck="false"
-                       role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="crewMatches">
-                <ul id="crewMatches" role="listbox" aria-label="Crew" hidden></ul>
-            </div>
-            <p class="hidden-label" id="crewStatus" role="status"></p>
-        </div>
-        <button class="button">Start shift</button>
-    </form>
+    <div class="next-shift">
+        <details class="starter" id="startShift" {{ "open" if not shift }}>
+            <summary class="button">Start a new shift</summary>
+            <form id="newShift" action="/addnotes" method="POST">
+                <div class="pair">
+                    <label>Date <input type="date" name="date" required></label>
+                    <label>Time <input type="time" name="time" required></label>
+                </div>
+                <label>Length
+                    <select name="hours">
+                        <option value="">Not sure yet</option>
+                        {% for hours in range(1, 9) %}<option value="{{ hours }}">{{ hours|hours }}</option>{% endfor %}
+                    </select>
+                </label>
+                {# the ticked boxes are what gets sent. The search ticks them, and without JavaScript they show instead. #}
+                <fieldset class="toggles" id="crewBoxes">
+                    <legend>Working with</legend>
+                    {% for member in all_crew if member.crew_id != crew.crew_id %}
+                    <label><input type="checkbox" name="support" value="{{ member.crew_id }}"><span>{{ member.short_name }}</span></label>
+                    {% endfor %}
+                </fieldset>
+                <div class="picker" id="crewPicker" hidden>
+                    <label for="crewSearch">Working with</label>
+                    <ul class="picked" id="pickedCrew" aria-label="Also on this shift"></ul>
+                    <div class="finder">
+                        <input type="text" id="crewSearch" placeholder="Search for a crew member" autocomplete="off" autocapitalize="off" spellcheck="false"
+                               role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="crewMatches">
+                        <ul id="crewMatches" role="listbox" aria-label="Crew" hidden></ul>
+                    </div>
+                    <p class="hidden-label" id="crewStatus" role="status"></p>
+                </div>
+                <button class="button">Start shift</button>
+            </form>
+        </details>
+        {% if written_shift %}
+        <h2>From the last crew <small>{{ written_shift.date_time|day }}, {{ written_shift.date_time|clock }}</small></h2>
+        <p class="shift-notes">{{ written_shift.pupdate.notes }}</p>
+        {% endif %}
+        {% if shift %}<p><a href="/shifts">All past shifts</a></p>{% endif %}
+    </div>
 </section>
 
 <section class="pack">

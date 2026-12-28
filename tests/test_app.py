@@ -197,6 +197,35 @@ def test_shift_notes_show_on_the_dashboard(crew, shift_id):
     assert b"Quiet &lt;b&gt;morning&lt;/b&gt;" in crew.get("/thebarn").data
 
 
+def test_dashboard_lists_the_dogs_still_waiting(crew, shift_id):
+    page = crew.get("/thebarn")
+    assert page.headers["Cache-Control"] == "no-store"
+    assert "15 of 15 dogs still need a pupdate" in page.text and "Write the shift pupdate" in page.text
+    link = f'href="/addnotes/{shift_id}#dog-1"'
+    assert link in page.text and 'id="dog-1"' in crew.get(f"/addnotes/{shift_id}").text
+
+    pupdate(crew, shift_id)
+    page = crew.get("/thebarn").text
+    assert "14 of 15 dogs still need a pupdate" in page and link not in page
+
+    for dog in Dog.query.filter(Dog.dog_id > 2).all():
+        db.session.add(DogPupdate(shift_id=shift_id, dog_id=dog.dog_id))
+    db.session.commit()
+    assert "1 of 15 dogs still needs a pupdate" in crew.get("/thebarn").text
+
+    db.session.add(DogPupdate(shift_id=shift_id, dog_id=2))
+    db.session.commit()
+    crew.post("/submitnotes", data={"shift-id": shift_id, "notes": "All good"})
+    page = crew.get("/thebarn").text
+    assert "Every dog has a pupdate" in page and "Write the shift pupdate" not in page
+
+
+def test_adopted_dogs_are_not_waiting(crew, shift_id):
+    crew.post("/dogs/1/home", data={"kennel": "adopted", "date": "2027-01-01"})
+    page = crew.get("/thebarn").text
+    assert "14 of 14 dogs" in page and "#dog-1\"" not in page
+
+
 def test_shift_page_shows_which_dogs_are_done(crew, shift_id):
     assert b'<b id="doneCount">0</b>' in crew.get("/addnotes/%s" % shift_id).data
     pupdate(crew, shift_id)
