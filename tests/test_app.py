@@ -1,6 +1,6 @@
 import io
 import os
-from datetime import date
+from datetime import date, datetime, timedelta
 
 import pytest
 
@@ -391,18 +391,47 @@ def test_ages_keep_up_with_today(monkeypatch):
     assert {born: server.format_age(date(*born)) for born in ages} == ages
 
 
-def test_starting_dates_are_all_in_2026(barn, monkeypatch):
-    assert {shift.date_time.year for shift in Shift.query} == {dog.intake_date.year for dog in Dog.query} == {2026}
+def test_starting_dates_follow_today(no_tables, monkeypatch):
+    monkeypatch.setattr(seed, "yesterday", lambda: date(2031, 3, 1))
+    db.create_all()
+    assert seed.seed()
+    newest = Shift.query.order_by(Shift.date_time.desc()).first()
+    assert newest.date_time == datetime(2031, 3, 1, 22, 30)
+    assert db.session.get(Dog, 1).intake_date == date(2031, 1, 8)
+    assert db.session.get(Dog, 1).birth_date == date(2027, 3, 1)
 
+
+@pytest.mark.parametrize("utc, newest_day", [
+    ((2027, 7, 2, 1), date(2027, 6, 30)),       # still the evening of July 1 in America
+    ((2027, 7, 2, 18), date(2027, 7, 1))])
+def test_the_newest_shift_is_never_in_the_future(monkeypatch, utc, newest_day):
+    monkeypatch.undo()
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(*utc, tzinfo=tz)
+
+    monkeypatch.setattr(seed.datetime, "datetime", Clock)
+    assert seed.yesterday() == newest_day
+
+
+def test_starting_ages_are_right_on_any_day(barn, monkeypatch):
     class Today(date):
         @classmethod
         def today(cls):
-            return date(2026, 12, 28)
+            return seed.LAST_DAY + moved + timedelta(days=days_later)
 
     monkeypatch.setattr(server, "date", Today)
-    assert [server.format_age(dog.birth_date) for dog in Dog.query.order_by(Dog.dog_id)] == [
+    births = [dog.birth_date for dog in Dog.query.order_by(Dog.dog_id)]
+    ages = [
         "4 years", "5 years", "3 years", "2 years", "3 months", "2 years", "3 years", "3 years", "6 months", "4 years",
         "6 years", "3 years", "3 months", "3 months", "3 months"]
+
+    # four years of days takes in every month and a leap year
+    for days_later in (1, 2):
+        for moved in map(timedelta, range(4 * 366)):
+            assert [server.format_age(birth + moved) for birth in births] == ages, Today.today()
 
     # nobody arrived before being born, or was written about before arriving
     assert all(dog.birth_date < dog.intake_date for dog in Dog.query)

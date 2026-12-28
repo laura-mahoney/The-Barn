@@ -12,6 +12,9 @@ from model import (Activity, Barncrew, Command, Dog, DogPupdate, Kennel, KennelS
                    ShiftPupdate, connect_to_db, db)
 from server import app
 
+# the day of the newest shift in seed_data
+LAST_DAY = datetime.date(2026, 12, 27)
+
 
 def read_rows(path):
     """Yield the fields of each non-empty line of a |-separated file"""
@@ -93,21 +96,30 @@ def load_kennel():
         db.session.flush()
 
 
-def load_dogs():
+def yesterday():
+    """The day to put the newest shift on"""
+
+    # hosts keep UTC, where it's already tomorrow during an American evening. The 12 hours keep a shift from
+    # being in the future there.
+    now = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=12)
+    return now.date() - datetime.timedelta(days=1)
+
+
+def load_dogs(moved):
     for dog_name, kennel_id, breed, gender, altered, birth_date, intake_date, dog_pic in read_rows("seed_data/dogs.txt"):
         db.session.add(Dog(dog_name=dog_name, breed=breed, gender=gender,
-                           altered=altered == "True", birth_date=datetime.date.fromisoformat(birth_date), dog_pic=dog_pic,
+                           altered=altered == "True", birth_date=datetime.date.fromisoformat(birth_date) + moved, dog_pic=dog_pic,
                            stays=[KennelStay(kennel_id=int(kennel_id),
-                                             start_date=datetime.date.fromisoformat(intake_date))]))
+                                             start_date=datetime.date.fromisoformat(intake_date) + moved)]))
         db.session.flush()
 
 
-def load_shifts():
-    """Load the shifts and pupdates that were written at the barn in 2017. Their dates were moved to 2026."""
+def load_shifts(moved):
+    """Load the shifts and pupdates that were written at the barn in 2017"""
 
     shift_ids = []
     for date_time, hours, crew_id, support_ids, notes in read_rows("seed_data/shifts.txt"):
-        shift = Shift(date_time=datetime.datetime.strptime(date_time, "%Y-%m-%d %H:%M"), hours=int(hours),
+        shift = Shift(date_time=datetime.datetime.strptime(date_time, "%Y-%m-%d %H:%M") + moved, hours=int(hours),
                       crew=[ShiftCrew(crew_id=int(crew_id), role="lead")]
                       + [ShiftCrew(crew_id=int(i), role="support") for i in support_ids.split(",") if i],
                       pupdate=ShiftPupdate(notes=notes) if notes else None)
@@ -139,8 +151,11 @@ def seed():
     load_positions()
     load_crew()
     load_kennel()
-    load_dogs()
-    load_shifts()
+
+    # every date moves by the same number of days, so the newest shift was yesterday and the dogs keep their ages
+    moved = yesterday() - LAST_DAY
+    load_dogs(moved)
+    load_shifts(moved)
     db.session.commit()
 
     return True

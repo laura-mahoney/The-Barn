@@ -33,6 +33,7 @@ def today(monkeypatch):
             return date(2028, 1, 1)
 
     monkeypatch.setattr(server, "date", Today)
+    monkeypatch.setattr(seed, "yesterday", lambda: seed.LAST_DAY)
 
 
 @pytest.fixture

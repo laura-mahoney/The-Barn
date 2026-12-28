@@ -191,9 +191,8 @@ PORT=5001 python server.py
 
 Then open http://localhost:5001 and register an account.
 
-`seed.py` adds 15 dogs, a made-up crew and the pupdates written in 2017, with
-their dates moved to 2026. If the database already has
-data, it only updates the tables. **Back up first**, then run it after pulling changes to the data model.
+`seed.py` adds 15 dogs, a made-up crew and the pupdates written in 2017. It moves their dates so that the
+newest shift was yesterday. If the database already has data, it only updates the tables. **Back up first**, then run it after pulling changes to the data model.
 
 ### Settings
 
