@@ -198,6 +198,19 @@ data, it only updates the tables. **Back up first**, then run it after pulling c
 | `PORT` | Port to listen on. Defaults to 5000. |
 | `NO_DEBUG` | Set to any value to turn off debug mode. Always set it on a public server. |
 
+## Put it online
+
+`render.yaml` sets up the public demo on [Render](https://render.com)'s free plan:
+
+1. Sign in to Render with GitHub, then choose **New > Blueprint**.
+2. Connect this repo and pick the branch to deploy.
+3. Check the list of what will be created, then choose **Deploy Blueprint**.
+
+The free plan stops the site after 15 quiet minutes, and the next visit takes about a minute to wake it.
+
+The demo runs on SQLite, because visitors can't save anything. To use the app for real, leave out `DEMO_MODE`,
+point `DATABASE_URL` at a PostgreSQL database that is backed up, and put uploaded photos on a disk that lasts.
+
 ## Run the tests
 
 ```bash
@@ -213,6 +226,7 @@ empty database, because the tests **erase everything in it**.
 | Path | What's in it |
 |---|---|
 | `server.py` | Routes |
+| `wsgi.py`, `render.yaml`, `Procfile` | Running it in production, with Gunicorn |
 | `model.py` | Database tables |
 | `migrations/` | Every change to the tables, including the move from the 2017 design |
 | `seed.py`, `seed_data/` | Starting data. `thebarn-2017.sql` is a dump of the original 2017 database, kept for reference. |

@@ -1,1 +1,1 @@
-web: NO_DEBUG=1 python server.py
+web: python seed.py && gunicorn wsgi:app

@@ -1,0 +1,19 @@
+# Puts the public demo on Render's free plan. In Render: New > Blueprint, then pick this repo.
+#
+# Visitors can't save anything in the demo, so it uses a SQLite file that is built again on each start.
+# A rescue using the app for real needs PostgreSQL instead, because Render's free plan doesn't keep files.
+services:
+  - type: web
+    name: pupdates
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python seed.py && gunicorn wsgi:app
+    healthCheckPath: /
+    envVars:
+      - key: DATABASE_URL
+        value: sqlite:///demo.db
+      - key: DEMO_MODE
+        value: "1"
+      - key: SECRET_KEY
+        generateValue: true
