@@ -71,16 +71,15 @@ class Dog(db.Model):
     """A dog, whether it still lives at the barn or has been adopted"""
 
     __tablename__ = "dog"
-    __table_args__ = (CheckConstraint("gender IN ('Female', 'Male')", name="gender"),
-                      CheckConstraint("age BETWEEN 0 AND 40", name="age"))
+    __table_args__ = (CheckConstraint("gender IN ('Female', 'Male')", name="gender"),)
 
     dog_id = db.Column(db.Integer, primary_key=True)
     dog_name = db.Column(db.String(20), unique=True, nullable=False)
     breed = db.Column(db.String(60), nullable=False)
     gender = db.Column(db.String(10), nullable=False)
     altered = db.Column(db.Boolean, nullable=False)
-    age = db.Column(db.Float, nullable=False)
-    intake_date = db.Column(db.DateTime, nullable=False)
+    # usually worked out from a guess at the dog's age when it arrived
+    birth_date = db.Column(db.Date, nullable=False)
     dog_pic = db.Column(db.String(200), nullable=False)
 
     # newest first
@@ -92,6 +91,12 @@ class Dog(db.Model):
         """Photo's file name inside static/images (seeded rows store the whole path)"""
 
         return os.path.basename(self.dog_pic)
+
+    @property
+    def intake_date(self):
+        """The day the dog first came to the barn"""
+
+        return self.stays[-1].start_date if self.stays else None
 
     @property
     def kennel(self):
@@ -212,18 +217,24 @@ dog_pupdate_activity = db.Table(
     db.Column("pupdate_id", db.ForeignKey("dog_pupdate.pupdate_id"), primary_key=True),
     db.Column("activity_id", db.ForeignKey("activity.activity_id"), primary_key=True, index=True))
 
-# who the pupdate's dog played with
+# Who the pupdate's dog played with. dog_id repeats the pupdate's dog so that the check can compare the two,
+# and the two-column foreign key keeps the copy true.
 dog_pupdate_playmate = db.Table(
     "dog_pupdate_playmate",
-    db.Column("pupdate_id", db.ForeignKey("dog_pupdate.pupdate_id"), primary_key=True),
-    db.Column("playmate_id", db.ForeignKey("dog.dog_id"), primary_key=True, index=True))
+    db.Column("pupdate_id", db.Integer, primary_key=True),
+    db.Column("dog_id", db.Integer, nullable=False),
+    db.Column("playmate_id", db.ForeignKey("dog.dog_id"), primary_key=True, index=True),
+    db.ForeignKeyConstraint(["pupdate_id", "dog_id"], ["dog_pupdate.pupdate_id", "dog_pupdate.dog_id"]),
+    CheckConstraint("playmate_id <> dog_id", name="not_itself"))
 
 
 class DogPupdate(db.Model):
     """How one dog did during one shift"""
 
     __tablename__ = "dog_pupdate"
-    __table_args__ = (UniqueConstraint("shift_id", "dog_id"),)
+    __table_args__ = (UniqueConstraint("shift_id", "dog_id"),
+                      # lets dog_pupdate_playmate point at a pupdate and its dog together
+                      UniqueConstraint("pupdate_id", "dog_id"))
 
     pupdate_id = db.Column(db.Integer, primary_key=True)
     shift_id = db.Column(db.ForeignKey("shift.shift_id"), nullable=False)

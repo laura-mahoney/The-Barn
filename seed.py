@@ -86,17 +86,16 @@ def load_kennel():
 
 
 def load_dogs():
-    for dog_name, kennel_id, breed, gender, altered, age, intake_date, dog_pic in read_rows("seed_data/dogs.txt"):
-        intake_date = datetime.datetime.strptime(intake_date, "%d-%b-%Y")
-
+    for dog_name, kennel_id, breed, gender, altered, birth_date, intake_date, dog_pic in read_rows("seed_data/dogs.txt"):
         db.session.add(Dog(dog_name=dog_name, breed=breed, gender=gender,
-                           altered=altered == "True", age=float(age), intake_date=intake_date, dog_pic=dog_pic,
-                           stays=[KennelStay(kennel_id=int(kennel_id), start_date=intake_date.date())]))
+                           altered=altered == "True", birth_date=datetime.date.fromisoformat(birth_date), dog_pic=dog_pic,
+                           stays=[KennelStay(kennel_id=int(kennel_id),
+                                             start_date=datetime.date.fromisoformat(intake_date))]))
         db.session.flush()
 
 
 def load_shifts():
-    """Load the shifts and pupdates that were written at the barn in 2017"""
+    """Load the shifts and pupdates that were written at the barn in 2017. Their dates were moved to 2026."""
 
     shift_ids = []
     for date_time, hours, crew_id, support_ids, notes in read_rows("seed_data/shifts.txt"):

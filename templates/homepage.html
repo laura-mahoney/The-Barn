@@ -30,7 +30,7 @@
         <figure>
             <img src="{{ url_for('static', filename='images/' + photo) }}" alt="{{ name }}" width="288" height="288">
             <blockquote>{{ note }}</blockquote>
-            <figcaption>{{ name }}, 2017</figcaption>
+            <figcaption>{{ name }}</figcaption>
         </figure>
         {% endfor %}
     </div>
@@ -44,5 +44,5 @@
         <div><dt>Who they play with</dt><dd>Every play session adds to a map of friendships across the barn.</dd></div>
     </dl>
 </section>
-<footer class="site">Built by Laura Mahoney. The pupdates are from 2017.</footer>
+<footer class="site">Built by Laura Mahoney. The pupdates were written in 2017, with the dates moved to 2026.</footer>
 {% endblock %}

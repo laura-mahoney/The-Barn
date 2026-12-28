@@ -1,5 +1,6 @@
 import io
 import os
+from datetime import date
 
 import pytest
 
@@ -173,7 +174,7 @@ def test_dashboard_works_before_the_first_shift(no_history, crew):
 
 def test_shift_with_any_number_of_people(crew):
     me = Barncrew.query.filter_by(fname="Demo").one().crew_id
-    answer = crew.post("/addnotes", data={"date": "2026-12-20", "time": "09:00", "hours": "1",
+    answer = crew.post("/addnotes", data={"date": "2027-12-20", "time": "09:00", "hours": "1",
                                           "support": ["1", "2", "3", str(me), "999", "x"]})
     shift = db.session.get(Shift, int(answer.location.rsplit("/", 1)[1]))
     assert [(row.crew_id, row.role) for row in shift.crew] == [(me, "lead"), (1, "support"), (2, "support"), (3, "support")]
@@ -209,8 +210,8 @@ def test_past_shifts(crew, shift_id):
     crew.post("/submitnotes", data={"shift-id": shift_id, "notes": "Out of towels"})
 
     everything = crew.get("/shifts").data
-    assert b"December 20, 2026" in everything and b"Out of towels" in everything and b"March 31, 2017" in everything
-    assert everything.index(b"December 20, 2026") < everything.index(b"March 31, 2017")
+    assert b"December 20, 2027" in everything and b"Out of towels" in everything and b"December 27, 2026" in everything
+    assert everything.index(b"December 20, 2027") < everything.index(b"December 27, 2026")
 
     page = crew.get("/shifts/%s" % shift_id).text
     for words in ("Learned to wait", "Wait 4", "Fetch", "Played with", "Out of towels"):
@@ -280,7 +281,7 @@ def test_new_activities_and_commands_join_the_form(crew, shift_id):
 
 def test_unscored_commands_dont_lower_the_average(no_history, crew, shift_id):
     pupdate(crew, shift_id, **{"score-%s" % i: "4" for i in range(1, 8)})
-    later = int(crew.post("/addnotes", data={"date": "2026-12-21", "time": "09:00"}).location.rsplit("/", 1)[1])
+    later = int(crew.post("/addnotes", data={"date": "2027-12-21", "time": "09:00"}).location.rsplit("/", 1)[1])
     assert pupdate(crew, later, **{"score-1": "2", "score-2": "9"}).status_code == 200
 
     skills = {s["label"]: s for s in server.get_skills(db.session.get(Dog, 1))}
@@ -291,7 +292,7 @@ def test_unscored_commands_dont_lower_the_average(no_history, crew, shift_id):
 def test_friendships(no_history, crew, shift_id):
     pupdate(crew, shift_id, playmate="2")
     pupdate(crew, shift_id, dog_id=2, playmate=["1", "3"])
-    later = int(crew.post("/addnotes", data={"date": "2026-12-21", "time": "09:00"}).location.rsplit("/", 1)[1])
+    later = int(crew.post("/addnotes", data={"date": "2027-12-21", "time": "09:00"}).location.rsplit("/", 1)[1])
     pupdate(crew, later, playmate="2")
 
     data = crew.get("/friends.json").json
@@ -323,21 +324,58 @@ def test_moving_adopting_and_bringing_back(crew, shift_id):
         dog = db.session.get(Dog, 1)
         return dog.kennel and dog.kennel.kennel_id, dog.adopted_on and dog.adopted_on.isoformat(), len(dog.stays)
 
-    assert change("5", "2026-01-10") == (5, None, 2)
+    assert change("5", "2027-01-10") == (5, None, 2)
     # refused: too early, the same kennel, no such kennel, no date
-    for kennel, day in (("6", "2026-01-09"), ("5", "2026-02-01"), ("99", "2026-02-01"), ("6", "")):
+    for kennel, day in (("6", "2027-01-09"), ("5", "2027-02-01"), ("99", "2027-02-01"), ("6", "")):
         assert change(kennel, day) == (5, None, 2)
 
-    assert change("adopted", "2026-03-01") == (None, "2026-03-01", 2)
-    assert change("adopted", "2026-03-02") == (None, "2026-03-01", 2)
+    assert change("adopted", "2027-03-01") == (None, "2027-03-01", 2)
+    assert change("adopted", "2027-03-02") == (None, "2027-03-01", 2)
     assert b"Adopted" in crew.get("/dogs/1").data and b"Adopted" in crew.get("/thebarn").data
 
     # it's not on the form for a later shift, but it still is for one from when it lived here
     assert b"How did Lolo do?" not in crew.get("/addnotes/%s" % shift_id).data
     assert b"How did Lolo do?" in crew.get("/addnotes/1").data
 
-    assert change("5", "2026-04-01") == (5, None, 3)
+    assert change("5", "2027-04-01") == (5, None, 3)
     assert b"How did Lolo do?" in crew.get("/addnotes/%s" % shift_id).data
+
+
+def test_ages_keep_up_with_today(monkeypatch):
+    class Today(date):
+        @classmethod
+        def today(cls):
+            return date(2026, 3, 10)
+
+    monkeypatch.setattr(server, "date", Today)
+    ages = {(2026, 3, 9): "1 month", (2026, 1, 11): "1 month", (2026, 1, 10): "2 months", (2025, 3, 11): "11 months",
+            (2025, 3, 10): "1 year", (2024, 3, 11): "1 year", (2024, 3, 10): "2 years", (2012, 11, 5): "13 years"}
+    assert {born: server.format_age(date(*born)) for born in ages} == ages
+
+
+def test_starting_dates_are_all_in_2026(barn, monkeypatch):
+    assert {shift.date_time.year for shift in Shift.query} == {dog.intake_date.year for dog in Dog.query} == {2026}
+
+    class Today(date):
+        @classmethod
+        def today(cls):
+            return date(2026, 12, 28)
+
+    monkeypatch.setattr(server, "date", Today)
+    assert [server.format_age(dog.birth_date) for dog in Dog.query.order_by(Dog.dog_id)] == [
+        "4 years", "5 years", "3 years", "2 years", "3 months", "2 years", "3 years", "3 years", "6 months", "4 years",
+        "6 years", "3 years", "3 months", "3 months", "3 months"]
+
+    # nobody arrived before being born, or was written about before arriving
+    assert all(dog.birth_date < dog.intake_date for dog in Dog.query)
+    assert all(row.dog.intake_date <= row.shift.date_time.date() for row in DogPupdate.query)
+
+
+def test_coming_back_keeps_the_first_intake_date(crew):
+    crew.post("/dogs/1/home", data={"kennel": "adopted", "date": "2027-01-10"})
+    crew.post("/dogs/1/home", data={"kennel": "5", "date": "2027-02-10"})
+    db.session.expire_all()
+    assert db.session.get(Dog, 1).intake_date == date(2026, 11, 5)
 
 
 # adding dogs
@@ -347,6 +385,7 @@ def test_add_dog(crew, barn):
     dog = Dog.query.filter_by(dog_name="Rex").one()
     assert dog.altered is True
     assert dog.kennel.kennel_id == 3
+    assert (dog.intake_date.isoformat(), dog.birth_date.isoformat()) == ("2026-01-01", "2023-01-01")
     assert os.path.exists(os.path.join(barn.config["UPLOAD_FOLDER"], dog.photo))
     assert dog.photo.encode() in crew.get("/thebarn").data
 

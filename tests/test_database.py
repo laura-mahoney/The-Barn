@@ -13,7 +13,8 @@ from alembic.migration import MigrationContext
 from sqlalchemy.exc import IntegrityError
 
 import seed
-from model import (Activity, Command, CommandScore, Dog, DogPupdate, KennelStay, Shift, ShiftCrew, ShiftPupdate, db)
+from model import (Activity, Command, CommandScore, Dog, DogPupdate, KennelStay, Shift, ShiftCrew, ShiftPupdate, db,
+                   dog_pupdate_playmate)
 
 
 # rules
@@ -46,12 +47,27 @@ def test_scores_stay_between_1_and_5(barn):
     db.session.rollback()
 
 
+def test_a_dog_cannot_be_its_own_playmate(barn):
+    written = DogPupdate.query.first()
+    others = {"pupdate_id": written.pupdate_id}
+    for row in ({"dog_id": written.dog_id, "playmate_id": written.dog_id},           # itself
+                {"dog_id": written.dog_id + 1, "playmate_id": written.dog_id}):      # itself, with a false dog_id
+        with pytest.raises(IntegrityError):
+            db.session.execute(dog_pupdate_playmate.insert().values(others | row))
+        db.session.rollback()
+
+
 # migrations
 
 def test_migrations_build_the_same_tables_as_the_models(no_tables):
     seed.update_tables(no_tables)
     with no_tables.connect() as connection:
         assert compare_metadata(MigrationContext.configure(connection), db.metadata) == []
+
+    # that comparison leaves out checks, which rebuilding a SQLite table could lose
+    checks = {check["name"] for table in db.metadata.tables for check in sa.inspect(no_tables).get_check_constraints(table)}
+    assert checks == {str(rule.name) for table in db.metadata.tables.values() for rule in table.constraints
+                      if isinstance(rule, sa.CheckConstraint)}
 
     # running them again changes nothing, and the starting data still fits
     seed.update_tables(no_tables)
@@ -72,6 +88,10 @@ def old_tables(engine):
     tables = sa.MetaData()
     tables.reflect(engine)
     return tables.tables
+
+
+# how far the starting data was moved to bring it into 2026
+MOVED = datetime(2026, 12, 27) - datetime(2017, 3, 31)
 
 
 def load_2017(engine):
@@ -105,7 +125,6 @@ def load_2017(engine):
 def summary():
     """{(shift, dog): what was recorded}, without the notes"""
 
-    db.session.remove()
     return {(p.shift.date_time, p.dog_id): ([a.label for a in p.activities], {d.dog_id for d in p.playmates},
                                             p.scores_by_command) for p in DogPupdate.query}
 
@@ -122,6 +141,8 @@ def test_the_2017_database_keeps_everything(no_tables):
     seed.update_tables(no_tables)
 
     migrated = summary()
+    lolo = Dog.query.filter_by(dog_name="Lolo").one()
+    assert (lolo.birth_date, lolo.intake_date, lolo.kennel.kennel_id) == (date(2012, 11, 5), date(2016, 11, 5), 1)
     assert len(migrated) >= written > 0
     assert Shift.query.count() == count["shift"] and Dog.query.count() == count["dog"]
     assert ShiftPupdate.query.count() == shift_notes > 0
@@ -131,14 +152,14 @@ def test_the_2017_database_keeps_everything(no_tables):
     assert all(os.path.exists("static/images/" + dog.photo) for dog in Dog.query)
     assert all(shift.hours for shift in Shift.query)
 
-    # the starting data was copied from this dump by hand, so the two should agree
+    # the starting data was copied from this dump by hand, so the two should agree, apart from the dates
     db.session.remove()
     db.drop_all()
     db.create_all()
     assert seed.seed()
     seeded = summary()
     assert len(seeded) == 78
-    assert {key: migrated.get(key) for key in seeded} == seeded
+    assert {(when, dog): migrated.get((when - MOVED, dog)) for when, dog in seeded} == seeded
 
 
 def test_migrating_two_pupdates_for_one_dog(no_tables):
@@ -168,6 +189,7 @@ def test_migrating_two_pupdates_for_one_dog(no_tables):
     assert [dog.dog_name for dog in pupdate.playmates] == ["Moe", "Pip"]
     assert [(row.crew_id, row.role) for row in pupdate.shift.crew] == [(1, "lead")]
     assert pupdate.shift.hours is None
+    assert (pupdate.dog.birth_date, pupdate.dog.intake_date) == (date(2024, 1, 2), date(2026, 1, 1))
 
 
 def test_a_length_that_makes_no_sense_stops_the_migration(no_tables):

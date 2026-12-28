@@ -56,7 +56,7 @@
             <a href="{{ url_for('dog_page', dog_id=dog.dog_id) }}">
                 <img src="{{ url_for('static', filename='images/' + dog.photo) }}" alt="" width="288" height="288" loading="lazy">
                 <h3>{{ dog.dog_name }}{% if dog.adopted_on %} <em class="tag">Adopted</em>{% endif %}</h3>
-                <p class="facts">{{ dog.age|age }}, {{ dog.breed }}</p>
+                <p class="facts">{{ dog.birth_date|age }}, {{ dog.breed }}</p>
                 <p class="latest">{{ latest_notes.get(dog.dog_id, "No pupdates yet.") }}</p>
             </a>
         </li>

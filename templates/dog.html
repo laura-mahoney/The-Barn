@@ -9,7 +9,7 @@
         <h1>{{ dog.dog_name }}</h1>
         <p class="breed">{{ dog.breed }}</p>
         <dl>
-            <div><dt>Age</dt><dd>{{ dog.age|age }}</dd></div>
+            <div><dt>Age</dt><dd>{{ dog.birth_date|age }}</dd></div>
             <div><dt>Gender</dt><dd>{{ dog.gender }}</dd></div>
             <div><dt>Altered</dt><dd>{{ "Yes" if dog.altered else "No" }}</dd></div>
             {% if dog.adopted_on %}<div><dt>Adopted</dt><dd>{{ dog.adopted_on|day }}</dd></div>

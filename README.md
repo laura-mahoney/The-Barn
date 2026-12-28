@@ -63,8 +63,7 @@ erDiagram
         string breed
         string gender
         bool altered
-        float age
-        datetime intake_date
+        date birth_date "often a guess"
         string dog_pic }
     kennel { int kennel_id PK
         string size
@@ -86,6 +85,7 @@ erDiagram
     dog_pupdate_activity { int pupdate_id PK, FK
         int activity_id PK, FK }
     dog_pupdate_playmate { int pupdate_id PK, FK
+        int dog_id FK "the pupdate's own dog"
         int playmate_id PK, FK }
 ```
 
@@ -98,6 +98,10 @@ The choices behind it:
   is unique on shift and dog, so a dog can't be written up twice.
 - **Kennels are a history.** A partial unique index allows one open stay per dog. Adoption is how a stay ends,
   so a dog that comes back just starts a new one.
+- **Facts that change are worked out.** A dog's age comes from its birth date, and its intake date is the start of
+  its first kennel stay.
+- **A dog can't be its own playmate.** `dog_pupdate_playmate` repeats the pupdate's dog so a check can compare the
+  two, and a two-column foreign key stops the copy from ever disagreeing with the pupdate.
 - **Friendships are derived, not stored.** They come from who each dog played with, so they can't drift out of date.
 
 The database enforces these itself, on PostgreSQL and SQLite, and `tests/test_database.py` checks that it does.
@@ -180,7 +184,8 @@ PORT=5001 python server.py
 
 Then open http://localhost:5001 and register an account.
 
-`seed.py` adds 15 dogs, a made-up crew and the pupdates written in 2017. If the database already has
+`seed.py` adds 15 dogs, a made-up crew and the pupdates written in 2017, with
+their dates moved to 2026. If the database already has
 data, it only updates the tables. **Back up first**, then run it after pulling changes to the data model.
 
 ### Settings

@@ -3,7 +3,7 @@
 import os
 import secrets
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from functools import wraps
 
 import bcrypt
@@ -145,11 +145,15 @@ def format_time(date):
 
 
 @app.template_filter('age')
-def format_age(years):
-    if years < 1:
-        months = max(1, round(years * 12))
+def format_age(birth_date):
+    """How old a dog born on a date is today"""
+
+    today = date.today()
+    months = (today.year - birth_date.year) * 12 + today.month - birth_date.month - (today.day < birth_date.day)
+    if months < 12:
+        months = max(1, months)
         return f"{months} month{'s' if months != 1 else ''}"
-    return f"{years:g} year{'s' if years != 1 else ''}"
+    return f"{months // 12} year{'s' if months >= 24 else ''}"
 
 
 @app.template_filter('names')
@@ -590,7 +594,7 @@ def add_dog():
 
     try:
         age = float(request.form.get('age', ''))
-        intake_date = datetime.strptime(request.form.get('intake_date', ''), "%Y-%m-%d")
+        intake_date = date.fromisoformat(request.form.get('intake_date', ''))
     except ValueError:
         return reject('Please Complete Missing Information')
 
@@ -612,9 +616,9 @@ def add_dog():
     filename = "%s-%s.%s" % (secure_filename(dog_name) or 'dog', uuid.uuid4().hex[:8], extension)
     file.save(os.path.join(app.config['UPLOAD_FOLDER'], filename))
 
-    new_dog = Dog(dog_name=dog_name, breed=breed, age=age, gender=gender, altered=altered == 'true',
-                  intake_date=intake_date, dog_pic=filename,
-                  stays=[KennelStay(kennel_id=kennel.kennel_id, start_date=intake_date.date())])
+    new_dog = Dog(dog_name=dog_name, breed=breed, gender=gender, altered=altered == 'true', dog_pic=filename,
+                  birth_date=intake_date - timedelta(days=round(age * 365.25)),
+                  stays=[KennelStay(kennel_id=kennel.kennel_id, start_date=intake_date)])
     db.session.add(new_dog)
     db.session.commit()
 

@@ -59,7 +59,7 @@ def crew(client):
 
 @pytest.fixture
 def shift_id(crew):
-    answer = crew.post("/addnotes", data={"date": "2026-12-20", "time": "09:00"})
+    answer = crew.post("/addnotes", data={"date": "2027-12-20", "time": "09:00"})
     return int(answer.location.rsplit("/", 1)[1])
 
 
