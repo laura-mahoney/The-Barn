@@ -1,36 +1,41 @@
-<!-- this is the main page that displays all dogs, their data, i.e. dashboard
- -->
 {% extends 'base.html' %}
 {% block content %}
+{# this is the main page that displays all dogs, their data, i.e. dashboard #}
 <div class="greeting">
     <br>Welcome to The Barn, {{ crew.fname }}
 </div>
 
-<div class="recentAddNotes row col-md-6">
-    Latest Notes from {{ recent_notes.date_time }}:<br><br>{{ recent_notes.notes }}<br>
+<div class="row">
+<div class="recentAddNotes col-md-6">
+    {% if recent_shift %}
+        Latest Notes from {{ recent_shift.date_time.strftime("%B %d, %Y at %I:%M %p") }}:<br><br>
+        <span class="shiftNotes">{{ recent_shift.notes or "No general notes for this shift yet." }}</span><br>
+    {% else %}
+        No shifts yet. Add the first one below.<br>
+    {% endif %}
     <br>
     <br>
 
     <form action="/addnotes" method="POST">
         <br>
         <div id="shiftTime">
-            <input type="date" name="date">
-            <input type="time" name="time">
+            <input type="date" name="date" aria-label="Shift date" required>
+            <input type="time" name="time" aria-label="Shift time" required>
         </div>
         <div id="shiftDuration">
-            <select name="duration_shift">
-                <option value="Duration" name="duration">Duration</option>
-                <option value="1 hour" name="duration">1 hour</option>
-                <option value="2 hours" name="duration">2 hours</option>
-                <option value="3 hours" name="duration">3 hours</option>
-                <option value="4 hours" name="duration">4 hours</option>
+            <select name="duration_shift" aria-label="Duration">
+                <option value="">Duration</option>
+                <option value="1 hour">1 hour</option>
+                <option value="2 hours">2 hours</option>
+                <option value="3 hours">3 hours</option>
+                <option value="4 hours">4 hours</option>
             </select>
         </div>
         <div id="otherCrew">
-            <select name="crew_name">
-                    <option value="support">Support</option>
-                {% for crew in all_crew %}
-                    <option value="{{ crew.fname }}">{{ crew.fname }}</option>
+            <select name="support_id" aria-label="Support crew member">
+                <option value="">Support (optional)</option>
+                {% for member in all_crew if member.crew_id != crew.crew_id %}
+                    <option value="{{ member.crew_id }}">{{ member.fname }} {{ member.lname }}</option>
                 {% endfor %}
             </select>
         </div><br>
@@ -38,136 +43,55 @@
         <input type="submit" id="submitButton" name="createshift" value="ADD SHIFT NOTES"><br>
     </form>
 </div>
-
-
-<div class="dogFriendGraph">
-    <script src="https://d3js.org/d3.v4.min.js"></script>
-        <script> 
-
-        function makeTreeGraph(data){
-            var dogNodes = data.dog_nodes;
-            var dogLinks = data.dog_links;
-            
-
-            console.log(dogNodes);
-            console.log(dogLinks);   
-
-            var width = 600;
-            var height = 500;
-
-            var svg = d3.select('#intakeData')
-                .append('svg')
-                .attr('width', width)
-                .attr('height', height);
-
-            var force = d3.forceSimulation(d3.values(dogNodes))
-                .force("link", d3.forceLink(dogLinks).distance(200))
-                .force("center", d3.forceCenter(width / 2, height/ 2))
-                .force("charge", d3.forceManyBody().strength(-50));
-
-            var link = svg.selectAll('.link')
-                .data(dogLinks)
-                .enter() 
-                .append('line')
-                .attr('class', 'link');
-
-            var node = svg.selectAll('.node')
-                .data(force.nodes())
-                .enter()
-                .append('g')
-                .attr('class', 'node');
-
-            var color = d3.scaleOrdinal(d3.schemeCategory10);
-
-            node.append("circle")
-                .attr("r", 35)
-                .style("fill", function (d) {
-                    console.log(d.source);
-                    // return color(d.source);
-                }).classed("graphCircle", true);
-
-            node.append("text").text(function (d) {
-                return d.node;
-            }).classed("graphText", true);
-
-
-            force.on('end', function () {
-
-                node.attr("transform", function (d) {
-                    return "translate(" + d.x + "," + d.y + ")";
-                });
-
-
-                link.attr('x1', function (d) {
-                        return d.source.x;
-                    })
-                    .attr('y1', function (d) {
-                        return d.source.y;
-                    })
-                    .attr('x2', function (d) {
-                        return d.target.x;
-                    })
-                    .attr('y2', function (d) {
-                        return d.target.y;
-                    });
-
-                });
-            };
-
-
-    </script>
 </div>
 
 <br>
 <div class="mainBoard row">
-    <div class="row col-md-6" id="dogPictures">
-        <img src="static/images/plus_sign.jpg" class="dogPicture col-md-2" id="plus">
+    <div class="col-md-6" id="dogPictures">
+        <img src="{{ url_for('static', filename='images/plus_sign.jpg') }}" alt="Add a dog" class="dogPicture" id="plus">
         {% for dog in dogs %}
-
-        <div>
-                <p class="dogProfile" data-dog="{{ dog.dog_id }}" style="display: none">{{ dog.dog_name }}</p>
-        </div>
-        
-        <img src= "static/images/{{ dog.dog_name }}.jpg" id="dogp{{ dog.dog_id }}" class="dogPicture col-md-2" data-dog="{{ dog.dog_id }}">
-
+        <img src="{{ url_for('static', filename='images/' + dog.photo) }}" alt="{{ dog.dog_name }}" title="{{ dog.dog_name }}" id="dogp{{ dog.dog_id }}" class="dogPicture" data-dog="{{ dog.dog_id }}">
         {% endfor %}
-
     </div>
 
-    <div class="addDogForm row col-md-6" style="display:none">
-        <form action="/adddog" method="POST" enctype="multipart/form-data">
-            <h2>Intake Form</h2>
-            <div class = "col col-mid-4" id="addDog">
-                Name:<br>
-                <input type="text" name="dog_name"><br>
-                Breed:<br>
-                <input type="text" name="breed"><br>
-                Age:<br>
-                <input type="number" name="age"><br>
-                <select name="gender">
-                    <option>Gender</option>
+    <div class="col-md-6">
+        <div class="addDogForm" style="display:none">
+            <form action="/adddog" method="POST" enctype="multipart/form-data">
+                <h2>Intake Form</h2>
+                <label for="dog_name">Name:</label><br>
+                <input type="text" id="dog_name" name="dog_name" maxlength="20" required><br>
+                <label for="breed">Breed:</label><br>
+                <input type="text" id="breed" name="breed" maxlength="60" required><br>
+                <label for="age">Age:</label><br>
+                <input type="number" id="age" name="age" min="0" max="40" step="any" required><br>
+                <select name="gender" aria-label="Gender" required>
+                    <option value="">Gender</option>
                     <option value="Female">Female</option>
                     <option value="Male">Male</option>
                 </select>
-                <select name="altered">
-                    <option>Altered</option>
-                    <option value=true>Yes</option>
-                    <option value=false>No</option>
+                <select name="altered" aria-label="Altered" required>
+                    <option value="">Altered</option>
+                    <option value="true">Yes</option>
+                    <option value="false">No</option>
                 </select><br>
-                Intake Date:<br>
-                <input type="date" name="intake_date"><br><br>
-                <input type="file" id="new_dog_pic" name="new_dog_pic" accept="image/*" capture="camera"><br><br>
+                <label for="intake_date">Intake Date:</label><br>
+                <input type="date" id="intake_date" name="intake_date" required><br><br>
+                <input type="file" id="new_dog_pic" name="new_dog_pic" aria-label="Photo" accept="image/jpeg,image/png" required><br><br>
                 <input type="submit" id="pupdateButton" name="adddog" value="ADD DOG"><br>
-            </div>
-        </form>
-        <div class="row col-md-6">
+            </form>
+        </div>
+
+        <div id="dogProfile" style="display:none">
             <div id="intakeData"></div>
-            <div id="dogData">
-                <canvas class="dogCommandsGraph" id="comChart" width="200" height="200"></canvas>
+            <div id="dogReport">
+                <h3>Playmates</h3>
+                <div id="friendGraph"></div>
+                <h3>Behavioral Skills</h3>
+                <p id="noScores">No skill scores yet.</p>
+                <div id="skillsChart"><canvas id="comChart"></canvas></div>
             </div>
         </div>
     </div>
 </div>
-
 
 {% endblock %}

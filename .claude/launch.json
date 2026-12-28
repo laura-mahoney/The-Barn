@@ -1,0 +1,18 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "the-barn",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "DATABASE_URL=sqlite:///preview.db",
+        "NO_DEBUG=1",
+        "PORT=5077",
+        "uv", "run", "--no-project", "--python", "3.11",
+        "--with-requirements", "requirements.txt",
+        "python", "server.py"
+      ],
+      "port": 5077
+    }
+  ]
+}

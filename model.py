@@ -1,6 +1,7 @@
 """Database functions for thebarn database"""
 
 import datetime
+import os
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy.orm import relationship
 
@@ -20,7 +21,7 @@ class Barncrew(db.Model):
     crew_id = db.Column(db.Integer, autoincrement=True, primary_key=True)
     fname = db.Column(db.String(20), nullable=False)
     lname = db.Column(db.String(20), nullable=False)
-    email = db.Column(db.String(30), unique=True, nullable=False)
+    email = db.Column(db.String(254), unique=True, nullable=False)
     phone = db.Column(db.String(20), nullable=True)
     password = db.Column(db.String(200), nullable=False)
     pos_code = db.Column(db.String(10), db.ForeignKey("positions.pos_code")) 
@@ -58,6 +59,13 @@ class Dog(db.Model):
 
 
     kennel = db.relationship('Kennel', backref='dogs')
+
+    @property
+    def photo(self):
+        """Photo's file name inside static/images (seeded rows store the whole path)"""
+
+        return os.path.basename(self.dog_pic)
+
 
 class Kennel(db.Model):
     """Prepares kennels for dogs"""
@@ -214,7 +222,7 @@ class Dogplaymates(db.Model):
         return "<Dog ID: dog_id=%s Playmate1: play_mate1=%s Playmate2: play_mate2=%s>" % (self.dog_id, self.play_mate1, self.play_mate2)
 
     id = db.Column(db.Integer, db.Sequence('dogplaymates_id_seq'), primary_key=True)
-    shift_id = db.Column(db.Integer, db.ForeignKey("shift.shift_id"), primary_key=True)
+    shift_id = db.Column(db.Integer, db.ForeignKey("shift.shift_id"), nullable=False)
     dog_id = db.Column(db.Integer, db.ForeignKey("dog.dog_id"), nullable=False)
     play_mate1 = db.Column(db.Integer, db.ForeignKey("dog.dog_id"), nullable=True)
     play_mate2 = db.Column(db.Integer, db.ForeignKey("dog.dog_id"), nullable=True)
@@ -232,8 +240,14 @@ def init_app():
 def connect_to_db(app, db_uri=None):
     """Connect the database to Flask app."""
 
+    db_uri = db_uri or 'postgresql:///thebarn'
+
+    # Heroku hands out postgres:// addresses, which SQLAlchemy no longer accepts
+    if db_uri.startswith('postgres://'):
+        db_uri = db_uri.replace('postgres://', 'postgresql://', 1)
+
     # Configure to use database.
-    app.config['SQLALCHEMY_DATABASE_URI'] = db_uri or 'postgresql:///thebarn'
+    app.config['SQLALCHEMY_DATABASE_URI'] = db_uri
     app.config['SQLALCHEMY_ECHO'] = False
     app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
     db.app = app

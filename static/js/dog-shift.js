@@ -1,202 +1,219 @@
-
 "use strict";
-
-
 
 $(document).ready(function(){
 
-var proclicks = 0;
+/////////// dashboard: dog profiles and the intake form
 
-function dataShown(results){
-    console.log(results);
-    $("#intakeData").html("");
+var selectedDog = null;
+var commandsChart = null;
 
-    proclicks++;
+function closeProfile(){
+    selectedDog = null;
+    $("#dogProfile").hide();
+    $(".dogPicture").fadeTo("fast", 1);
+}
 
-    var allDogs = results.total_dogs
-    var thisDog = results.dogid;
+function requestFailed(xhr){
+    if(xhr.status == 401){
+        window.location = "/sign_in";
+        return;
+    }
+    $("#intakeData").text("Sorry, this dog's information couldn't be loaded.");
+}
 
+// notes come from crew members, so everything is added as text and never as HTML
+function showIntakeData(results){
+    var rows = [
+        ["Latest Pupdate", results.recentnotes || "No pupdates yet"],
+        ["Kennel", results.kennel],
+        ["Breed", results.breed],
+        ["Gender", results.gender],
+        ["Altered", results.altered ? "Yes" : "No"],
+        ["Age", results.age],
+        ["Intake Date", results.intakedate]
+    ];
 
-    // var currentDogProfile = evt.target.attributes['data-dog'].value;
-    
-    if(proclicks%2 == 0){
-        $("#dogData").addClass("hidden");
-        $("#intakeData").addClass("hidden");
+    var panel = $("#intakeData").empty().append($("<h2>").text(results.name));
 
-        proclicks = 0;
-        $('.dogPicture').fadeTo("fast", 1);
+    rows.forEach(function(row){
+        panel.append($("<div>").append($("<strong>").text(row[0] + ": "), document.createTextNode(row[1])));
+    });
+}
 
-    } else {
-        $("#dogData").removeClass("hidden");
-        $("#intakeData").removeClass("hidden");
+function showReport(data){
+    $("#dogReport").show();
+    makeFriendGraph(data.dog_nodes, data.dog_links);
 
+    $("#noScores").toggle(!data.has_scores);
+    $("#skillsChart").toggle(data.has_scores);
+    if(data.has_scores){
+        makeCommandsGraph(data.command_data);
+    }
+}
 
-        for(var i = 0; i<=allDogs; i++){
-            if(i != thisDog){
-                $("#dogp" + i).fadeTo("slow", 0.33)
+function openProfile(dogId){
+    selectedDog = dogId;
+
+    $(".addDogForm").hide();
+    $("#dogReport").hide();
+    $("#intakeData").text("Loading...");
+    $("#dogProfile").show();
+
+    $(".dogPicture").not("#plus").each(function(){
+        $(this).stop(true).fadeTo("fast", $(this).data("dog") == dogId ? 1 : 0.33);
+    });
+
+    // skip an answer that arrives after another dog was picked
+    function ifStillSelected(show){
+        return function(data){
+            if(selectedDog == dogId){
+                show(data);
             }
-        }
-
-        $("#intakeData").html("<p>" +
-        "Intake Data" + "<br>" + "<br>" + 
-        "Name:  " + results.name +"<br>" +
-        "Latest Pupdate:  " + results.recentnotes + "<br>" +
-        "<br>" +
-        "Kennel:  " + results.kennel +"<br>" +
-        "Breed:  " + results.breed +"<br>" +
-        "Gender:  " + results.gender + "<br>" +
-        "Altered:  " + results.altered + "<br>" +
-        "Age:  " + results.age + "<br>" +
-        "Intake Date:  " + results.intakedate + "<br>" + 
-        "<br>" +
-        "<br>" + "Playmate and Behavioral Skills Graphs" + "</p>");
-    };
-
-}
-
-
-
-
-function showIntakeData(evt){
-    evt.preventDefault();
-
-    var id = $(this).attr('id');
-
-    if(id == "plus"){
-       $('.addDogForm').toggle();
-    } else {
-        var currentDogId = {'currentDogId': evt.target.attributes['data-dog'].value};
-
-        $.get("/getintakedata", currentDogId, dataShown);
-    };
-}
-
-$(".dogPicture").on("click", showIntakeData);
-
-
-
-
-
-function makeCommandsGraph(data){
-        var ctx = document.getElementById("comChart");
-        var commandGraph = new Chart(ctx, {
-            type: 'bar',
-            data: data.command_data,
-            options: {
-                    legend: {
-                        display: false
-                            },
-                    scales: {
-                        yAxes: [{
-                            ticks: {
-                                beginAtZero:true,
-                                fontSize: 18,
-                                fontFamily: "Raleway"
-
-                                    }
-                                }],
-                        xAxes: [{
-                            ticks: {
-                                fontSize: 18,
-                                fontFamily: "Raleway"
-
-                            }
-                        }]
-
-                            }
-                        }
-          });
-
-        }
-
-
-
-// success function shows dog report
-function playmatesReceived(data){
-    console.log("Id received from server");
-    makeTreeGraph(data);
-    makeCommandsGraph(data);
-};
-//an AJAX get request that searches the database for all the dog's playmates to display
-function checkPlaymates(evt){
-    evt.preventDefault();
-
-    var id = $(this).attr('id');
-
-    if(id == "plus"){
-        return 0
-    } else {
-
-        var currentDogId = {'currentDogId': evt.target.attributes['data-dog'].value};
-        $.post("/reports.json", currentDogId, playmatesReceived);
-    
+        };
     }
 
-};
+    $.get("/getintakedata", {currentDogId: dogId}, ifStillSelected(function(results){
+        showIntakeData(results);
+        $("#dogProfile")[0].scrollIntoView({behavior: "smooth"});
+    })).fail(ifStillSelected(requestFailed));
 
-$(".dogPicture").on('click', checkPlaymates);
-
-
-
-
-// this function shows and hides the dog form when clicked on the notes page
-var clicks = 0;
-
-function showDogForm(evt){
-    var currentDogId = evt.target.attributes['data-dog'].value;
-    $('.dogForm').hide();
-    console.log()
-    if(clicks%2 == 0){
-        $('.dogForm').hide();
-        $("#" + currentDogId).show();
-        clicks = clicks + 1;
-    } else {
-        $("#" + currentDogId).hide();
-        clicks = clicks + 1;
-    };
-    console.log(currentDogId);
-
-};
-
-$(".dogNames").on("click", showDogForm);
-
-
-
-
-// ///////////this function adds form data/pupdates to the database
-function pupdateSuccess(){
-    $('.dogForm').hide();
-    $('#' + currentDogId + 'bone.png').show();
-    // $(this).prop("disabled", true); test this 
-    console.log('Successfully Pupdated!');
+    $.get("/reports.json", {currentDogId: dogId}, ifStillSelected(showReport));
 }
 
-function addPupdates(evt){
-    evt.preventDefault();
+$(".dogPicture").on("click", function(){
+    if(this.id == "plus"){
+        closeProfile();
+        $(".addDogForm").toggle();
+        return;
+    }
 
-    var dogInput = $(this).serializeArray();
-    console.log(dogInput);
+    var dogId = $(this).data("dog");
 
-    var dogData = {};
-
-    for(var i = 0; i<dogInput.length; i++){
-        dogData[dogInput[i].name] = dogInput[i].value;
-        // debugger;
-        // console.log(dogInput[i]);
-    };
-    // console.log(dogData);
-
-    $.post("/dog/notes.json", dogData, pupdateSuccess);
-
-    // dogData.append(dogInput);
-    // console.log(dogData);
-};
-
-$(".pupdateForm").submit(addPupdates);
-
-
+    if(dogId == selectedDog){
+        closeProfile();
+    } else {
+        openProfile(dogId);
+    }
 });
 
 
+function makeCommandsGraph(commandData){
+    if(commandsChart){
+        commandsChart.destroy();
+    }
+
+    var ticks = {fontSize: 14, fontFamily: "Raleway"};
+
+    commandsChart = new Chart(document.getElementById("comChart"), {
+        type: "bar",
+        data: commandData,
+        options: {
+            legend: {display: false},
+            scales: {
+                yAxes: [{ticks: $.extend({min: 0, max: 5, stepSize: 1}, ticks)}],
+                xAxes: [{ticks: ticks}]
+            }
+        }
+    });
+}
 
 
+function makeFriendGraph(dogNodes, dogLinks){
+    $("#friendGraph").empty();
+
+    if(dogNodes.length < 2){
+        $("#friendGraph").text("No playmates yet.");
+        return;
+    }
+
+    var width = 600;
+    var height = 400;
+    var radius = 35;
+
+    var svg = d3.select("#friendGraph")
+        .append("svg")
+        .attr("viewBox", "0 0 " + width + " " + height)
+        .attr("width", "100%");
+
+    var link = svg.selectAll(".link")
+        .data(dogLinks)
+        .enter()
+        .append("line")
+        .attr("class", "link");
+
+    var node = svg.selectAll(".node")
+        .data(dogNodes)
+        .enter()
+        .append("g")
+        .attr("class", "node");
+
+    node.append("circle").attr("r", radius).classed("graphCircle", true);
+
+    node.append("text")
+        .text(function(d){ return d.node; })
+        .attr("text-anchor", "middle")
+        .attr("dy", "0.35em")
+        .classed("graphText", true);
+
+    function draw(){
+        dogNodes.forEach(function(d){
+            d.x = Math.max(radius, Math.min(width - radius, d.x));
+            d.y = Math.max(radius, Math.min(height - radius, d.y));
+        });
+
+        node.attr("transform", function(d){ return "translate(" + d.x + "," + d.y + ")"; });
+
+        link.attr("x1", function(d){ return d.source.x; })
+            .attr("y1", function(d){ return d.source.y; })
+            .attr("x2", function(d){ return d.target.x; })
+            .attr("y2", function(d){ return d.target.y; });
+    }
+
+    var force = d3.forceSimulation(dogNodes)
+        .force("link", d3.forceLink(dogLinks).distance(140))
+        .force("center", d3.forceCenter(width / 2, height / 2))
+        .force("charge", d3.forceManyBody().strength(-400))
+        .force("collide", d3.forceCollide(radius + 5))
+        .stop();
+
+    // work out the layout up front, so the graph shows up finished
+    for(var i = 0; i < 300; i++){
+        force.tick();
+    }
+    draw();
+}
+
+
+/////////// notes page: one pupdate form per dog
+
+$(".dogNames").on("click", function(){
+    var form = $("#dogForm" + $(this).data("dog"));
+    var wasOpen = form.is(":visible");
+
+    $(".dogForm").hide();
+    form.toggle(!wasOpen);
+});
+
+$(".pupdateForm").on("submit", function(evt){
+    evt.preventDefault();
+
+    var form = $(this);
+    var button = form.find(".pupdateButton").prop("disabled", true);
+    var error = form.find(".pupdateError").text("");
+
+    $.post("/dog/notes.json", form.serialize())
+        .done(function(){
+            $("#bone" + form.find("[name=dog-id]").val()).show();
+            form[0].reset();
+            $(".dogForm").hide();
+        })
+        .fail(function(xhr){
+            var answer = xhr.responseJSON;
+            error.text(answer && answer.error ? answer.error : "Sorry, that didn't save. Please try again.");
+        })
+        .always(function(){
+            button.prop("disabled", false);
+        });
+});
+
+});
