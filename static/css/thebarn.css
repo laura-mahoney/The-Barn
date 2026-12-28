@@ -210,7 +210,45 @@ form.panel {
 .hidden-label { position: absolute; left: -999px; }
 
 .more summary { min-height: 44px; padding: 10px 0; color: var(--deep); font-weight: 600; cursor: pointer; }
-.more summary span { color: var(--ink); font-weight: 400; }
+
+/* finding crew by name */
+.finder { position: relative; }
+
+.finder ul {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 4px);
+  right: 0;
+  left: 0;
+  max-height: 238px; /* five names and a bit, to show there are more */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #7f93a5;
+  border-radius: 8px;
+  background: white;
+  box-shadow: 0 8px 24px rgb(20 24 31 / .16);
+}
+
+.finder li { min-height: 44px; padding: 9px 12px; cursor: pointer; }
+.finder li:hover, .finder li[aria-selected=true] { background: var(--mist); }
+.finder li[aria-selected=true] { box-shadow: inset 3px 0 var(--deep); }
+.finder .none { background: none; color: var(--soft-ink); cursor: default; }
+
+.picked { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 10px; }
+
+.picked button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--ink);
+  color: white;
+  font: 500 17px/1.3 Figtree, system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.picked button::after { margin-left: 10px; content: "\00d7"; }
+.picked button:hover { background: var(--deep); }
 .home { display: grid; gap: 16px; padding: 8px 0; }
 
 .stays li { padding: 6px 0; }

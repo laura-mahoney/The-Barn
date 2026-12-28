@@ -158,6 +158,7 @@ def format_age(birth_date):
 
 @app.template_filter('names')
 def format_names(names):
+    names = [name.replace(" ", "\N{NO-BREAK SPACE}") for name in names]    # keeps an initial beside its name
     return ", ".join(names[:-1]) + " and " + names[-1] if len(names) > 1 else "".join(names)
 
 
@@ -332,7 +333,7 @@ def logged_in():
                            crew=g.crew,
                            dogs=Dog.query.order_by(Dog.dog_name).options(selectinload(Dog.stays)).all(),
                            latest_notes=get_latest_notes(),
-                           all_crew=Barncrew.query.order_by(Barncrew.fname).all(),
+                           all_crew=Barncrew.query.order_by(Barncrew.fname, Barncrew.lname).all(),
                            recent_shift=Shift.query.order_by(Shift.date_time.desc()).first(),
                            written_shift=Shift.query.join(Shift.pupdate).order_by(Shift.date_time.desc()).first())
 

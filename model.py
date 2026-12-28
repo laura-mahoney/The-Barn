@@ -53,6 +53,12 @@ class Barncrew(db.Model):
     password = db.Column(db.String(200), nullable=False)
     pos_code = db.Column(db.ForeignKey("positions.pos_code"))
 
+    @property
+    def short_name(self):
+        """First name and last initial, which is how crew see each other"""
+
+        return f"{self.fname} {self.lname[0]}."
+
 
 ################### Dogs and kennels ###################
 
@@ -160,7 +166,7 @@ class Shift(db.Model):
 
     @property
     def crew_names(self):
-        return [worked.member.fname for worked in self.crew]
+        return [worked.member.short_name for worked in self.crew]
 
 
 class ShiftCrew(db.Model):

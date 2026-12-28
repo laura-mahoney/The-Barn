@@ -10,7 +10,7 @@
         {% for shift in shifts %}
         <li>
             <h2><a href="{{ url_for('shift_page', shift_id=shift.shift_id) }}">{{ shift.date_time|day }}</a></h2>
-            <p class="facts">{{ shift.date_time|clock }}{% if shift.hours %}, {{ shift.hours|hours }}{% endif %}{% if shift.crew %}, by {{ shift.crew_names|names }}{% endif %}. {{ dog_counts.get(shift.shift_id, 0) }} dog{{ "s" if dog_counts.get(shift.shift_id, 0) != 1 }} with pupdates.</p>
+            <p class="facts">{{ shift.date_time|clock }}{% if shift.hours %}, {{ shift.hours|hours }}{% endif %}, {{ dog_counts.get(shift.shift_id, 0) }} dog{{ "s" if dog_counts.get(shift.shift_id, 0) != 1 }} with pupdates{% if shift.crew %}, by {{ shift.crew_names|names }}{% endif %}</p>
             {% if shift.pupdate %}<p class="latest">{{ shift.pupdate.notes }}</p>{% endif %}
         </li>
         {% else %}

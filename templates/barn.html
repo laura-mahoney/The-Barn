@@ -31,15 +31,23 @@
                 {% for hours in range(1, 9) %}<option value="{{ hours }}">{{ hours|hours }}</option>{% endfor %}
             </select>
         </label>
-        <details class="more">
-            <summary>Working with <span id="supportNames">nobody else</span></summary>
-            <fieldset class="toggles">
-                <legend class="hidden-label">Who else is on this shift</legend>
-                {% for member in all_crew if member.crew_id != crew.crew_id %}
-                <label><input type="checkbox" name="support" value="{{ member.crew_id }}"><span>{{ member.fname }} {{ member.lname }}</span></label>
-                {% endfor %}
-            </fieldset>
-        </details>
+        {# the ticked boxes are what gets sent. The search ticks them, and without JavaScript they show instead. #}
+        <fieldset class="toggles" id="crewBoxes">
+            <legend>Working with</legend>
+            {% for member in all_crew if member.crew_id != crew.crew_id %}
+            <label><input type="checkbox" name="support" value="{{ member.crew_id }}"><span>{{ member.short_name }}</span></label>
+            {% endfor %}
+        </fieldset>
+        <div class="picker" id="crewPicker" hidden>
+            <label for="crewSearch">Working with</label>
+            <ul class="picked" id="pickedCrew" aria-label="Also on this shift"></ul>
+            <div class="finder">
+                <input type="text" id="crewSearch" placeholder="Search for a crew member" autocomplete="off" autocapitalize="off" spellcheck="false"
+                       role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="crewMatches">
+                <ul id="crewMatches" role="listbox" aria-label="Crew" hidden></ul>
+            </div>
+            <p class="hidden-label" id="crewStatus" role="status"></p>
+        </div>
         <button class="button">Start shift</button>
     </form>
 </section>

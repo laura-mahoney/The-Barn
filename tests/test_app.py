@@ -178,7 +178,7 @@ def test_shift_with_any_number_of_people(crew):
                                           "support": ["1", "2", "3", str(me), "999", "x"]})
     shift = db.session.get(Shift, int(answer.location.rsplit("/", 1)[1]))
     assert [(row.crew_id, row.role) for row in shift.crew] == [(me, "lead"), (1, "support"), (2, "support"), (3, "support")]
-    assert "1 hour, by Demo, Diana, Tom and Anicka" in crew.get("/shifts/%s" % shift.shift_id).text
+    assert "1 hour, by Demo C., Diana R., Tom R. and Anicka J." in crew.get("/shifts/%s" % shift.shift_id).text.replace("\xa0", " ")
 
 
 def test_shift_without_support(crew, shift_id):
@@ -239,7 +239,7 @@ def test_profile_shows_pupdate(crew, shift_id):
     page = crew.get("/dogs/1").text
     assert "Good &lt;i&gt;girl&lt;/i&gt;" in page
     assert "Push-ups" in page
-    assert "by Demo" in page
+    assert "by Demo\xa0C." in page
     assert "Good &lt;i&gt;girl" in crew.get("/thebarn").text
 
 
@@ -376,6 +376,13 @@ def test_coming_back_keeps_the_first_intake_date(crew):
     crew.post("/dogs/1/home", data={"kennel": "5", "date": "2027-02-10"})
     db.session.expire_all()
     assert db.session.get(Dog, 1).intake_date == date(2026, 11, 5)
+
+
+def test_last_names_are_never_shown(crew):
+    pages = "".join(crew.get(path).text for path in ("/thebarn", "/shifts", "/shifts/9", "/addnotes/9", "/dogs/1")).replace("\xa0", " ")
+    assert "Valerie R." in pages and "Jackie X." in pages and "R.." not in pages
+    for member in Barncrew.query:
+        assert f"{member.fname} {member.lname}" not in pages
 
 
 # adding dogs

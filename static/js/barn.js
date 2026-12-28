@@ -12,16 +12,127 @@ if (newShift) {
     newShift.time.value = `${two(now.getHours())}:${two(now.getMinutes())}`;
 }
 
-const support = document.querySelectorAll("[name=support]");
+const crewPicker = document.querySelector("#crewPicker");
 
-if (support.length) {
-    const nameSupport = () => {
-        const names = [...support].filter((box) => box.checked).map((box) => box.nextElementSibling.textContent);
-        document.querySelector("#supportNames").textContent = names.join(", ") || "nobody else";
+if (crewPicker) {
+    const boxes = [...document.querySelectorAll("#crewBoxes input")];
+    const search = document.querySelector("#crewSearch");
+    const matches = document.querySelector("#crewMatches");
+    const picked = document.querySelector("#pickedCrew");
+    const status = document.querySelector("#crewStatus");
+    const nameOf = (box) => box.nextElementSibling.textContent;
+    let shown = [];
+    let active = -1;
+
+    const point = (index) => {
+        active = index;
+        [...matches.children].forEach((row, i) => row.setAttribute("aria-selected", i === index));
+
+        if (shown[index]) {
+            search.setAttribute("aria-activedescendant", matches.children[index].id);
+            matches.children[index].scrollIntoView({block: "nearest"});
+        } else {
+            search.removeAttribute("aria-activedescendant");
+        }
     };
 
-    support.forEach((box) => box.addEventListener("change", nameSupport));
-    nameSupport();
+    const close = () => {
+        matches.hidden = true;
+        search.setAttribute("aria-expanded", "false");
+        point(-1);
+    };
+
+    const open = () => {
+        // match the start of a name or initial, so "ja" finds Jackie X. but not Anicka J.
+        const words = search.value.trim().toLowerCase().replace(/\s+/g, " ");
+        shown = boxes.filter((box) => !box.checked && ` ${nameOf(box).toLowerCase()}`.includes(` ${words}`));
+
+        matches.replaceChildren(...shown.map((box) => {
+            const row = document.createElement("li");
+            row.id = `crew-${box.value}`;
+            row.setAttribute("role", "option");
+            row.textContent = nameOf(box);
+            row.addEventListener("click", () => pick(box));
+            return row;
+        }));
+        if (!shown.length) {
+            const row = document.createElement("li");
+            row.className = "none";
+            row.textContent = words ? "Nobody by that name" : "Everyone is on this shift";
+            matches.append(row);
+        }
+
+        matches.hidden = false;
+        matches.scrollTop = 0;
+        search.setAttribute("aria-expanded", "true");
+        status.textContent = words ? `${shown.length} found` : "";
+        point(words && shown.length ? 0 : -1);
+        warn();
+    };
+
+    // a half-typed name would be left off the shift without anyone noticing
+    const warn = () => search.setCustomValidity(search.value.trim() ? "Pick a name from the list, or clear this box." : "");
+
+    const showPicked = () => {
+        picked.replaceChildren(...boxes.filter((box) => box.checked).map((box) => {
+            const row = document.createElement("li");
+            const remove = document.createElement("button");
+            remove.type = "button";
+            remove.textContent = nameOf(box);
+            remove.setAttribute("aria-label", `Remove ${nameOf(box)}`);
+            remove.addEventListener("click", () => {
+                box.checked = false;
+                status.textContent = `${nameOf(box)} removed`;
+                showPicked();
+                (picked.querySelector("button") || search).focus({preventScroll: true});
+                close();
+            });
+            row.append(remove);
+            return row;
+        }));
+        picked.hidden = !picked.children.length;
+    };
+
+    const pick = (box) => {
+        box.checked = true;
+        search.value = "";
+        warn();
+        showPicked();
+        close();
+        status.textContent = `${nameOf(box)} added`;
+    };
+
+    search.addEventListener("input", open);
+    search.addEventListener("click", open);
+    search.addEventListener("blur", close);
+    // keep the cursor in the box while a name is clicked
+    matches.addEventListener("mousedown", (event) => event.preventDefault());
+
+    search.addEventListener("keydown", (event) => {
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault();
+            if (matches.hidden) {
+                open();
+            }
+            if (shown.length) {
+                const step = event.key === "ArrowDown" ? 1 : -1;
+                point(active < 0 ? (step > 0 ? 0 : shown.length - 1) : (active + step + shown.length) % shown.length);
+            }
+        } else if (event.key === "Enter" && !matches.hidden) {
+            event.preventDefault();
+            if (shown[active]) {
+                pick(shown[active]);
+            }
+        } else if (event.key === "Escape") {
+            close();
+        }
+    });
+
+    document.querySelector("#crewBoxes").hidden = true;
+    crewPicker.hidden = false;
+    showPicked();
+    // going back to this page can bring earlier choices back after the script has run
+    window.addEventListener("pageshow", showPicked);
 }
 
 const dogSearch = document.querySelector("#dogSearch");
