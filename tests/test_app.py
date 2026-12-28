@@ -64,6 +64,14 @@ def test_register_rejects_blanks_and_accepts_long_emails(client):
     assert Barncrew.query.count() == before + 1
 
 
+def test_register_rejects_passwords_bcrypt_cannot_hash(client):
+    before = Barncrew.query.count()
+    answer = client.post("/register", data={"email": "new@example.com", "password": "x" * 73,
+                                            "fname": "New", "lname": "Crew"})
+    assert answer.location == "/register"
+    assert Barncrew.query.count() == before
+
+
 @pytest.mark.parametrize("method, path, status", [
     ("get", "/thebarn", 302), ("post", "/addnotes", 302), ("get", "/addnotes/1", 302),
     ("post", "/submitnotes", 302), ("post", "/adddog", 302), ("post", "/dog/notes.json", 401),

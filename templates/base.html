@@ -18,14 +18,12 @@
                 <ul class="nav navbar-nav navbar-right">
                     {% if "crew_id" in session %}
                     <li><a href="/thebarn">The Barn</a></li>
-<!--                     <li><a href="/calendar">Shift Calendar</a></li>
- -->                    <li><a href="/logout">Logout</a></li>
+                    <li><a href="/logout">Logout</a></li>
                     {% else %}
                 </ul>
                 <ul class="nav navbar-nav navbar-right">
                     <li><a href="/sign_in">Sign In</a></li>
-<!--                     <li><a href="about.html">About</a></li>
- -->                    <li><a href="/register">Register</a></li>
+                    <li><a href="/register">Register</a></li>
                     {% endif %}
                 </ul>
                 <ul id="navbar-center">
@@ -34,48 +32,23 @@
                         <div class="{{ category }}">{{ message }}</div>
                     {% endfor %}
                 {% endwith %}
-         <!--            {% for flash in get_flashed_messages() %}
-                      {{ flash }}
-                    {% endfor %} -->
                </ul>
             </div>
         </div>
     </nav>
 
 <div class="container">
-    
-
- 
 
 {% block content %}
     Put your body here.
 {% endblock %}
 
 </div>
-<!--     <script src="http://requirejs.org/docs/release/2.2.0/minified/require.js" type="text/javascript"></script> -->
     <script src="https://code.jquery.com/jquery.js" type="text/javascript"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/2.2.1/Chart.js"></script>
     <script src="/static/js/dog-shift.js" type="text/javascript"></script>
     <script src="https://maxcdn.bootstrapcdn.com/bootstrap/3.3.7/js/bootstrap.min.js"></script>
     <script src="https://d3js.org/d3.v4.min.js"></script>
 
-
-<!-- <script type="text/javascript">
- 
-    $(document).ready(function(){
-        console.log('lol am I being called?')
- 
-        $("body").html("jQuery is working");    
- 
-    });
- 
-</script> -->
-
-
-        
 </body>
 </html>
-
-
-
- 

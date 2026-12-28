@@ -1,9 +1,7 @@
 """Database functions for thebarn database"""
 
-import datetime
 import os
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy.orm import relationship
 
 
 db = SQLAlchemy()
@@ -131,7 +129,6 @@ class Dogshift(db.Model):
 
 
     shift = db.relationship('Shift', backref='dog')
-    # just added 
     dog = db.relationship('Dog')
 
 
@@ -173,7 +170,7 @@ class Commands(db.Model):
     shake = db.Column(db.Integer, nullable=True)
     stay = db.Column(db.Integer, nullable=True)
 
-    dscommands = db.relationship('Dogshiftcommands')
+    dscommands = db.relationship('Dogshiftcommands', back_populates='command')
 
 
 ################### DogShift Activities and Commands ###################
@@ -193,8 +190,7 @@ class Dogshiftcommands(db.Model):
 
     dogshift = db.relationship('Dogshift', backref='dogshiftcommand')
 
-    # just added 
-    command = db.relationship('Commands')
+    command = db.relationship('Commands', back_populates='dscommands')
 
 class Dogshiftactivities(db.Model):
     """ """
@@ -227,16 +223,6 @@ class Dogplaymates(db.Model):
     play_mate1 = db.Column(db.Integer, db.ForeignKey("dog.dog_id"), nullable=True)
     play_mate2 = db.Column(db.Integer, db.ForeignKey("dog.dog_id"), nullable=True)
 
-def init_app():
-    # Makes flask app to use Flask-SQLAlchemy.
-    from flask import Flask
-    app = Flask(__name__)
-
-    connect_to_db(app)
-    print("Connected to The Barn DB.")
-
-
-
 def connect_to_db(app, db_uri=None):
     """Connect the database to Flask app."""
 
@@ -252,17 +238,3 @@ def connect_to_db(app, db_uri=None):
     app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
     db.app = app
     db.init_app(app)
-
-if __name__ == "__main__":
-  
-
-    from flask import Flask
-
-    app = Flask(__name__)
-
-    connect_to_db(app)
-    print("Connected to The Barn DB.")
-
-    # cascade="all, delete-orphan" add to foregin keys
-    # http://docs.sqlalchemy.org/en/latest/orm/cascades.html
-

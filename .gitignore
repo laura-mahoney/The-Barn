@@ -1,9 +1,9 @@
-static/.DS_Store
-.DS_Store
-venv/
-env/
-*.pyc
-secrets.sh
-
 instance/
 __pycache__/
+.DS_Store
+*.pyc
+venv/
+.venv/
+env/
+.env
+secrets.sh

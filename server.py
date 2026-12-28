@@ -121,6 +121,11 @@ def register_process():
         flash("Please Complete Missing Information", 'error')
         return redirect('/register')
 
+    # bcrypt can't hash more than 72 bytes
+    if len(password.encode('utf8')) > 72:
+        flash("Passwords Can Be Up To 72 Characters", 'error')
+        return redirect('/register')
+
     if len(fname) > 20 or len(lname) > 20 or len(email) > 254:
         flash("Names Can Be Up To 20 Letters", 'error')
         return redirect('/register')
