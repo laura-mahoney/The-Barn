@@ -1,11 +1,15 @@
-"""Utility file to fill an empty database with the starting crew, kennels and dogs"""
+"""Brings the database's tables up to date, then fills it with the starting data if it's empty"""
 
 import datetime
 import os
 
 import bcrypt
+import sqlalchemy as sa
+from alembic import command as alembic
+from alembic.config import Config
 
-from model import Barncrew, Barncrewshift, Dog, Kennel, Positions, Shift, connect_to_db, db, save_pupdate
+from model import (Activity, Barncrew, Command, Dog, DogPupdate, Kennel, KennelStay, Positions, Shift, ShiftCrew,
+                   ShiftPupdate, connect_to_db, db)
 from server import app
 
 
@@ -17,6 +21,42 @@ def read_rows(path):
             row = row.strip()
             if row:
                 yield row.split("|")
+
+
+def update_tables(engine):
+    """Run the migrations this database hasn't had yet"""
+
+    config = Config(os.path.join(os.path.dirname(os.path.abspath(__file__)), "alembic.ini"))
+
+    with engine.connect() as connection:
+        # rebuilding a SQLite table drops it for a moment, which foreign keys would forbid
+        if engine.dialect.name == "sqlite":
+            connection.exec_driver_sql("PRAGMA foreign_keys = OFF")
+            connection.commit()
+
+        config.attributes["connection"] = connection
+        tables = sa.inspect(connection).get_table_names()
+
+        # a database from before there were migrations already has the original tables
+        if "dogshift" in tables and "alembic_version" not in tables:
+            alembic.stamp(config, "0001")
+
+        alembic.upgrade(config, "head")
+        connection.commit()
+
+        if engine.dialect.name == "sqlite":
+            connection.exec_driver_sql("PRAGMA foreign_keys = ON")
+
+
+def load_activities_and_commands():
+    """The migrations add these too, so only add what's missing"""
+
+    for table, labels in ((Activity, ["Dog mountain", "Flirt pole", "Drills", "Walk on leash", "Push-ups", "Fetch"]),
+                          (Command, ["Wait", "Sit", "Down", "Drop", "Leave it", "Shake", "Stay"])):
+        for label in labels:
+            if table.query.filter_by(label=label).first() is None:
+                db.session.add(table(label=label))
+                db.session.flush()
 
 
 def load_positions():
@@ -49,8 +89,9 @@ def load_dogs():
     for dog_name, kennel_id, breed, gender, altered, age, intake_date, dog_pic in read_rows("seed_data/dogs.txt"):
         intake_date = datetime.datetime.strptime(intake_date, "%d-%b-%Y")
 
-        db.session.add(Dog(dog_name=dog_name, kennel_id=int(kennel_id), breed=breed, gender=gender,
-                           altered=altered == "True", age=float(age), intake_date=intake_date, dog_pic=dog_pic))
+        db.session.add(Dog(dog_name=dog_name, breed=breed, gender=gender,
+                           altered=altered == "True", age=float(age), intake_date=intake_date, dog_pic=dog_pic,
+                           stays=[KennelStay(kennel_id=int(kennel_id), start_date=intake_date.date())]))
         db.session.flush()
 
 
@@ -58,32 +99,36 @@ def load_shifts():
     """Load the shifts and pupdates that were written at the barn in 2017"""
 
     shift_ids = []
-    for date_time, duration, crew_id, support_id, notes in read_rows("seed_data/shifts.txt"):
-        shift = Shift(date_time=datetime.datetime.strptime(date_time, "%Y-%m-%d %H:%M"),
-                      duration=duration, notes=notes or None)
+    for date_time, hours, crew_id, support_ids, notes in read_rows("seed_data/shifts.txt"):
+        shift = Shift(date_time=datetime.datetime.strptime(date_time, "%Y-%m-%d %H:%M"), hours=int(hours),
+                      crew=[ShiftCrew(crew_id=int(crew_id), role="lead")]
+                      + [ShiftCrew(crew_id=int(i), role="support") for i in support_ids.split(",") if i],
+                      pupdate=ShiftPupdate(notes=notes) if notes else None)
         db.session.add(shift)
         db.session.flush()
         shift_ids.append(shift.shift_id)
 
-        db.session.add(Barncrewshift(shift_id=shift.shift_id, crew_id=int(crew_id),
-                                     support_id=int(support_id) if support_id else None))
+    # 'walkonleash' stands for 'Walk on leash'
+    activities = {row.label.lower().replace(" ", "").replace("-", ""): row.activity_id for row in Activity.query}
+    commands = [row.command_id for row in Command.query.order_by(Command.command_id)]
 
     # scores are one digit per command, with 0 for the ones that weren't scored
-    for shift_number, dog_id, activities, scores, playmates, notes in read_rows("seed_data/pupdates.txt"):
-        save_pupdate(shift_id=shift_ids[int(shift_number) - 1], dog_id=int(dog_id), notes=notes,
-                     activities=activities.split(","),
-                     scores=[int(score) or None for score in scores],
-                     playmates=[int(playmate) for playmate in playmates.split(",") if playmate])
+    for shift_number, dog_id, done, scores, playmates, notes in read_rows("seed_data/pupdates.txt"):
+        pupdate = DogPupdate(shift_id=shift_ids[int(shift_number) - 1], dog_id=int(dog_id))
+        pupdate.record(notes=notes,
+                       activity_ids=[activities[name] for name in done.split(",") if name],
+                       scores={command: int(score) for command, score in zip(commands, scores) if score != "0"},
+                       playmate_ids=[int(playmate) for playmate in playmates.split(",") if playmate])
+        db.session.add(pupdate)
 
 
 def seed():
-    """Create the tables and load everything. Returns False if there is data already."""
-
-    db.create_all()
+    """Load everything into empty tables. Returns False if there is data already."""
 
     if Dog.query.first() or Barncrew.query.first():
         return False
 
+    load_activities_and_commands()
     load_positions()
     load_crew()
     load_kennel()
@@ -98,7 +143,9 @@ if __name__ == "__main__":
     connect_to_db(app, os.environ.get('DATABASE_URL'))
 
     with app.app_context():
+        update_tables(db.engine)
+
         if seed():
             print("The Barn is seeded.")
         else:
-            print("The database already has data in it, so nothing was changed.")
+            print("The tables are up to date. There was already data, so no starting data was added.")

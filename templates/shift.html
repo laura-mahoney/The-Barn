@@ -1,0 +1,31 @@
+{% extends 'base.html' %}
+{% from 'pupdate_parts.html' import recorded %}
+{% block title %}Shift on {{ shift.date_time|day }}{% endblock %}
+{% block content %}
+<section class="shift">
+    <a class="back" href="/shifts">All past shifts</a>
+    <div class="bar">
+        <h1>{{ shift.date_time|day }}</h1>
+        <p>{{ shift.date_time|clock }}{% if shift.hours %}, {{ shift.hours|hours }}{% endif %}{% if shift.crew %}, by {{ shift.crew_names|names }}{% endif %}</p>
+        <a class="button quiet" href="{{ url_for('shift_notes', shift_id=shift.shift_id) }}">Write or change pupdates</a>
+    </div>
+
+    <h2>Shift pupdate</h2>
+    <p class="shift-notes">{{ shift.pupdate.notes if shift.pupdate else "Nobody wrote about the barn as a whole on this shift." }}</p>
+
+    <h2>Dog pupdates</h2>
+    <ul class="recorded">
+        {% for p in pupdates %}
+        <li>
+            <img src="{{ url_for('static', filename='images/' + p.dog.photo) }}" alt="" width="288" height="288" loading="lazy">
+            <div>
+                <h3><a href="{{ url_for('dog_page', dog_id=p.dog.dog_id) }}">{{ p.dog.dog_name }}</a></h3>
+                {{ recorded(p, show_scores=true) }}
+            </div>
+        </li>
+        {% else %}
+        <li>No dog pupdates from this shift.</li>
+        {% endfor %}
+    </ul>
+</section>
+{% endblock %}

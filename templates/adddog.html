@@ -2,6 +2,7 @@
 {% block title %}Add a dog{% endblock %}
 {% block content %}
 <section class="account">
+    <a class="back" href="/thebarn">Back to the barn</a>
     <form class="panel" action="/adddog" method="POST" enctype="multipart/form-data">
         <h1>Add a dog</h1>
         <label>Name <input type="text" name="dog_name" maxlength="20" value="{{ form.get('dog_name', '') }}" required></label>
@@ -24,6 +25,12 @@
                 </select>
             </label>
         </div>
+        <label>Kennel
+            <select name="kennel" required>
+                <option value="">Choose</option>
+                {% for kennel in kennels %}<option value="{{ kennel.kennel_id }}" {{ 'selected' if form.get('kennel') == kennel.kennel_id|string }}>Kennel {{ kennel.kennel_id }}, {{ kennel.size|lower }}</option>{% endfor %}
+            </select>
+        </label>
         <label>Photo, JPG or PNG <input type="file" name="new_dog_pic" accept="image/jpeg,image/png" required></label>
         <button class="button">Add dog</button>
     </form>

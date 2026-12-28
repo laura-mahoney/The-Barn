@@ -2,14 +2,17 @@
 {% block title %}Shift pupdates{% endblock %}
 {% block content %}
 <section class="shift">
+    <a class="back" href="{{ url_for('shift_page', shift_id=shift.shift_id) }}">Back to this shift</a>
     <div class="bar">
         <h1>Pupdates for {{ shift.date_time|day }}</h1>
-        <p>{{ shift.date_time|clock }}{% if shift.duration %}, {{ shift.duration }}{% endif %}. <b id="doneCount">{{ done|length }}</b> of {{ dogs|length }} dogs done.</p>
-        <progress id="doneBar" max="{{ dogs|length }}" value="{{ done|length }}" aria-label="Dogs done"></progress>
+        <p>{{ shift.date_time|clock }}{% if shift.hours %}, {{ shift.hours|hours }}{% endif %}. <b id="doneCount">{{ saved|length }}</b> of {{ dogs|length }} dogs done.</p>
+        <progress id="doneBar" max="{{ dogs|length }}" value="{{ saved|length }}" aria-label="Dogs done"></progress>
     </div>
 
+    <h2>Dog pupdates</h2>
     {% for dog in dogs %}
-    <details class="pupdate {{ 'done' if dog.dog_id in done }}" name="pupdate">
+    {% set p = saved.get(dog.dog_id) %}
+    <details class="pupdate {{ 'done' if dog.dog_id in saved }}" name="pupdate">
         <summary>
             <img src="{{ url_for('static', filename='images/' + dog.photo) }}" alt="" width="288" height="288" loading="lazy">
             <span>{{ dog.dog_name }}</span>
@@ -18,43 +21,39 @@
         <form class="pupdateForm" action="/dog/notes.json" method="POST">
             <input type="hidden" name="shift-id" value="{{ shift.shift_id }}">
             <input type="hidden" name="dog-id" value="{{ dog.dog_id }}">
+            <input type="hidden" name="pupdate-id" value="{{ p.pupdate_id if p }}">
 
             <label>How did {{ dog.dog_name }} do?
-                <textarea name="pupdatenotes" rows="4" maxlength="3000"></textarea>
+                <textarea name="pupdatenotes" rows="4" maxlength="3000">{{ p.notes if p }}</textarea>
             </label>
 
             <fieldset class="toggles">
                 <legend>Activities</legend>
-                {% for name, label in activities %}
-                <label><input type="checkbox" name="{{ name }}" value="yes"><span>{{ label }}</span></label>
+                {% for activity in activities %}
+                <label><input type="checkbox" name="activity" value="{{ activity.activity_id }}" {{ 'checked' if p and activity in p.activities }}><span>{{ activity.label }}</span></label>
                 {% endfor %}
             </fieldset>
 
             <div class="scores">
                 <p class="hint">Commands, from 1 (just starting) to 5 (has it down). Leave out any you didn't practice.</p>
-                {% for name, label in commands %}
+                {% set scored = p.scores_by_command if p else {} %}
+                {% for command in commands %}
                 <fieldset>
-                    <legend>{{ label }}</legend>
-                    <label><input type="radio" name="{{ name }}" value="" checked><span aria-label="Not practiced">–</span></label>
+                    <legend>{{ command.label }}</legend>
+                    <label><input type="radio" name="score-{{ command.command_id }}" value="" {{ 'checked' if command.command_id not in scored }}><span aria-label="Not practiced">–</span></label>
                     {% for score in range(1, 6) %}
-                    <label><input type="radio" name="{{ name }}" value="{{ score }}"><span>{{ score }}</span></label>
+                    <label><input type="radio" name="score-{{ command.command_id }}" value="{{ score }}" {{ 'checked' if scored.get(command.command_id) == score }}><span>{{ score }}</span></label>
                     {% endfor %}
                 </fieldset>
                 {% endfor %}
             </div>
 
-            <div class="pair">
-                {% for number in [1, 2] %}
-                <label>{{ "Played with" if number == 1 else "And with" }}
-                    <select name="dog{{ number }}">
-                        <option value="">Nobody</option>
-                        {% for friend in dogs if friend.dog_id != dog.dog_id %}
-                        <option value="{{ friend.dog_id }}">{{ friend.dog_name }}</option>
-                        {% endfor %}
-                    </select>
-                </label>
+            <fieldset class="toggles">
+                <legend>Played with</legend>
+                {% for friend in dogs if friend.dog_id != dog.dog_id %}
+                <label><input type="checkbox" name="playmate" value="{{ friend.dog_id }}" {{ 'checked' if p and friend in p.playmates }}><span>{{ friend.dog_name }}</span></label>
                 {% endfor %}
-            </div>
+            </fieldset>
 
             <button class="button">Save pupdate</button>
             <p class="problem" role="alert"></p>
@@ -63,9 +62,9 @@
     {% endfor %}
 
     <form class="panel" id="generalNotes" action="/submitnotes" method="POST">
-        <h2><label for="shiftNotes">Notes for the next crew</label></h2>
-        <p class="hint">Supplies, chores, anything about the barn itself</p>
-        <textarea id="shiftNotes" name="notes" rows="6" maxlength="3000">{{ shift.notes or "" }}</textarea>
+        <h2><label for="shiftNotes">Shift pupdate</label></h2>
+        <p class="hint">How the barn is doing as a whole: supplies, chores, anything the next crew should know</p>
+        <textarea id="shiftNotes" name="notes" rows="6" maxlength="3000">{{ shift.pupdate.notes if shift.pupdate }}</textarea>
         <input type="hidden" name="shift-id" value="{{ shift.shift_id }}">
         <button class="button">Save and finish shift</button>
     </form>

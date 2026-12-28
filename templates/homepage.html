@@ -9,14 +9,15 @@
             {% if "crew_id" in session %}
             <a class="button" href="/thebarn">Go to the barn</a>
             {% else %}
-            {% if config.DEMO_LOGIN %}
+            {% if config.DEMO_MODE %}
             <form action="/demo" method="POST"><button class="button">Try the demo</button></form>
+            {% else %}
+            <a class="button" href="/register">Join the crew</a>
             {% endif %}
-            <a class="button {{ 'quiet' if config.DEMO_LOGIN }}" href="/register">Join the crew</a>
             {% endif %}
         </div>
     </div>
-    <img src="{{ url_for('static', filename='images/heart-mosaic.webp') }}" alt="A dog's face made of blue mosaic tiles, inside a hand-drawn heart" width="880" height="1000">
+    <div class="heart"><img src="{{ url_for('static', filename='images/heart-mosaic.webp') }}" alt="A dog's face made of blue mosaic tiles, inside a hand-drawn heart" width="880" height="1000"></div>
 </section>
 
 <section class="notes-band">

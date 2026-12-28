@@ -3,17 +3,19 @@
 import os
 import secrets
 import uuid
-from collections import Counter
-from datetime import datetime
+from datetime import date, datetime
 from functools import wraps
 
 import bcrypt
 from flask import Flask, flash, g, jsonify, redirect, render_template, request, session, url_for
 from jinja2 import StrictUndefined
+from sqlalchemy import case, func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import selectinload
 from werkzeug.utils import secure_filename
 
-from model import (ACTIVITIES, COMMANDS, Activities, Barncrew, Barncrewshift, Dog, Dogplaymates, Dogshift,
-                   Dogshiftactivities, Dogshiftcommands, Kennel, Shift, connect_to_db, db, save_pupdate)
+from model import (Activity, Barncrew, Command, Dog, DogPupdate, Kennel, KennelStay, Shift, ShiftCrew, ShiftPupdate,
+                   connect_to_db, db, dog_pupdate_playmate)
 
 app = Flask(__name__)
 
@@ -32,8 +34,8 @@ app.jinja_env.undefined = StrictUndefined
 # Other sites can't submit forms with a crew member's session
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 
-# Lets visitors look around as the first crew member, without an account
-app.config['DEMO_LOGIN'] = 'DEMO_LOGIN' in os.environ
+# For a public site: visitors look around as the first crew member, and nobody can change anything
+app.config['DEMO_MODE'] = 'DEMO_MODE' in os.environ
 
 
 # helpers
@@ -54,12 +56,47 @@ def login_required(view):
             if request.path.endswith('.json'):
                 return jsonify({'error': 'Please sign in again'}), 401
 
+            # in the demo, a link to any page works without clicking Try the demo first
+            if app.config['DEMO_MODE']:
+                g.crew = Barncrew.query.order_by(Barncrew.crew_id).first()
+                if g.crew is None:
+                    return redirect('/')
+                session['crew_id'] = g.crew.crew_id
+                return view(*args, **kwargs)
+
             flash("Please Sign In First", 'error')
             return redirect('/sign_in')
 
         return view(*args, **kwargs)
 
     return wrapped
+
+
+@app.before_request
+def protect_demo():
+    """In demo mode, turn away every request that could change something, whoever sends it"""
+
+    if not app.config['DEMO_MODE'] or request.endpoint == 'demo_sign_in':
+        return None
+
+    # there are no accounts in the demo
+    if request.endpoint in ('sign_in_form', 'sign_in_process', 'register_form', 'register_process'):
+        return redirect('/')
+
+    if request.method in ('GET', 'HEAD', 'OPTIONS'):
+        return None
+
+    if request.path.endswith('.json'):
+        return jsonify({'demo': True, 'error': "This is a demo, so your pupdate wasn't saved."}), 403
+
+    if request.endpoint == 'create_shift':
+        latest = Shift.query.order_by(Shift.date_time.desc()).first()
+        if latest:
+            flash("The demo can't start a new shift, so here's a past one to try", 'message')
+            return redirect(url_for('shift_notes', shift_id=latest.shift_id))
+
+    flash("This is a demo, so nothing was saved", 'message')
+    return redirect('/thebarn')
 
 
 def to_int(value):
@@ -76,6 +113,12 @@ def get_by_id(model, value):
 
     row_id = to_int(value)
     return db.session.get(model, row_id) if row_id is not None else None
+
+
+def ids_from_form(name):
+    """Every id ticked under one name in a form"""
+
+    return {number for number in map(to_int, request.form.getlist(name)) if number is not None}
 
 
 def image_extension(file):
@@ -109,42 +152,65 @@ def format_age(years):
     return f"{years:g} year{'s' if years != 1 else ''}"
 
 
-def get_pupdates(dog):
-    """Everything recorded about a dog, newest shift first"""
-
-    crew = {member.crew_id: member.fname for member in Barncrew.query}
-    names = {d.dog_id: d for d in Dog.query}
-    played = {}
-    for row in Dogplaymates.query.filter_by(dog_id=dog.dog_id):
-        played.setdefault(row.shift_id, []).extend(
-            names[i] for i in (row.play_mate1, row.play_mate2) if i in names and i != dog.dog_id)
-
-    rows = (db.session.query(Dogshift, Shift, Activities, Dogshiftcommands)
-            .join(Shift, Dogshift.shift_id == Shift.shift_id)
-            .outerjoin(Dogshiftactivities, Dogshiftactivities.dogshift_id == Dogshift.dogshift_id)
-            .outerjoin(Activities, Activities.activity_id == Dogshiftactivities.activity_id)
-            .outerjoin(Dogshiftcommands, Dogshiftcommands.dogshift_id == Dogshift.dogshift_id)
-            .filter(Dogshift.dog_id == dog.dog_id)
-            .order_by(Shift.date_time.desc(), Dogshift.dogshift_id.desc()))
-
-    return [{'date': shift.date_time,
-             'crew': [crew[c.crew_id] for c in shift.crew if c.crew_id in crew],
-             'notes': dogshift.notes,
-             'activities': [label for name, label in ACTIVITIES if done and getattr(done, name) == 'yes'],
-             'playmates': list(dict.fromkeys(played.get(shift.shift_id, []))),
-             'scores': scored.score if scored and scored.score else ''}
-            for dogshift, shift, done, scored in rows]
+@app.template_filter('names')
+def format_names(names):
+    return ", ".join(names[:-1]) + " and " + names[-1] if len(names) > 1 else "".join(names)
 
 
-def get_skills(pupdates):
+@app.template_filter('hours')
+def format_hours(hours):
+    return f"{hours} hour{'s' if hours != 1 else ''}"
+
+
+def get_pupdates(**which):
+    """Dog pupdates for one shift_id or dog_id, newest shift first, then by dog"""
+
+    return (DogPupdate.query.filter_by(**which).join(DogPupdate.shift).join(DogPupdate.dog)
+            .order_by(Shift.date_time.desc(), Dog.dog_name)
+            .options(selectinload(DogPupdate.shift).selectinload(Shift.crew).selectinload(ShiftCrew.member),
+                     selectinload(DogPupdate.dog), selectinload(DogPupdate.activities),
+                     selectinload(DogPupdate.playmates),
+                     selectinload(DogPupdate.scores)).all())
+
+
+def get_latest_notes():
+    """{dog_id: the last thing anybody wrote about the dog}"""
+
+    newest_first = func.row_number().over(partition_by=DogPupdate.dog_id, order_by=Shift.date_time.desc())
+    notes = (select(DogPupdate.dog_id, DogPupdate.notes, newest_first.label("place"))
+             .join(DogPupdate.shift).where(DogPupdate.notes != "").subquery())
+
+    return dict(db.session.execute(select(notes.c.dog_id, notes.c.notes).where(notes.c.place == 1)).all())
+
+
+def get_friendships(dog_id=None):
+    """How many shifts each pair of dogs played together in, closest friends first"""
+
+    a, b = DogPupdate.dog_id, dog_pupdate_playmate.c.playmate_id
+
+    # both dogs' pupdates can mention the same friendship, so put each pair in order and count it once per shift
+    pairs = (select(DogPupdate.shift_id, case((a < b, a), else_=b).label("dog"), case((a < b, b), else_=a).label("friend"))
+             .join(dog_pupdate_playmate, dog_pupdate_playmate.c.pupdate_id == DogPupdate.pupdate_id)
+             .distinct().subquery())
+    times = func.count().label("times")
+    query = (select(pairs.c.dog, pairs.c.friend, times).group_by(pairs.c.dog, pairs.c.friend)
+             .order_by(times.desc(), pairs.c.dog, pairs.c.friend))
+    if dog_id is not None:
+        query = query.where((pairs.c.dog == dog_id) | (pairs.c.friend == dog_id))
+
+    return db.session.execute(query).all()
+
+
+def get_skills(dog):
     """For each command: the average score, and the points of a line showing every score over time"""
 
     skills = []
-    for i, (_, label) in enumerate(COMMANDS):
-        scores = [int(p['scores'][i]) for p in reversed(pupdates) if p['scores'][i:i + 1] in tuple('12345')]
+    pupdates = get_pupdates(dog_id=dog.dog_id)[::-1]
+    for command in Command.query.order_by(Command.command_id):
+        scores = [row.score for pupdate in pupdates for row in pupdate.scores if row.command_id == command.command_id]
         if scores:
             step = 100 / max(1, len(scores) - 1)
-            skills.append({'label': label,
+            skills.append({'label': command.label,
                            'average': round(sum(scores) / len(scores), 1),
                            'scores': scores,
                            'line': " ".join(f"{n * step:.1f},{28 - score * 5}" for n, score in enumerate(scores))})
@@ -166,10 +232,10 @@ def index_page():
 def demo_sign_in():
     """Sign a visitor in as the first crew member, if the demo is turned on"""
 
-    crew = Barncrew.query.order_by(Barncrew.crew_id).first() if app.config['DEMO_LOGIN'] else None
+    crew = Barncrew.query.order_by(Barncrew.crew_id).first() if app.config['DEMO_MODE'] else None
     if crew is None:
         flash("The demo isn't available right now", 'error')
-        return redirect('/sign_in')
+        return redirect('/')
 
     session['crew_id'] = crew.crew_id
     return redirect('/thebarn')
@@ -258,21 +324,13 @@ def sign_in_process():
 def logged_in():
     """The dashboard: latest shift notes and all of the dogs"""
 
-    # the first note we meet for each dog is its latest
-    latest_notes = {}
-    for dogshift in (Dogshift.query.join(Shift, Dogshift.shift_id == Shift.shift_id)
-                     .filter(Dogshift.notes != "")
-                     .order_by(Shift.date_time.desc(), Dogshift.dogshift_id.desc())):
-        latest_notes.setdefault(dogshift.dog_id, dogshift.notes)
-
     return render_template("barn.html",
                            crew=g.crew,
-                           dogs=Dog.query.order_by(Dog.dog_name).all(),
-                           latest_notes=latest_notes,
+                           dogs=Dog.query.order_by(Dog.dog_name).options(selectinload(Dog.stays)).all(),
+                           latest_notes=get_latest_notes(),
                            all_crew=Barncrew.query.order_by(Barncrew.fname).all(),
                            recent_shift=Shift.query.order_by(Shift.date_time.desc()).first(),
-                           noted_shift=Shift.query.filter(Shift.notes != "")
-                           .order_by(Shift.date_time.desc()).first())
+                           written_shift=Shift.query.join(Shift.pupdate).order_by(Shift.date_time.desc()).first())
 
 
 @app.route('/logout')
@@ -296,15 +354,13 @@ def create_shift():
         flash("Please Choose a Date and Time for the Shift", 'error')
         return redirect("/thebarn")
 
-    support = get_by_id(Barncrew, request.form.get("support_id"))
+    hours = to_int(request.form.get("hours"))
+    support = Barncrew.query.filter(Barncrew.crew_id.in_(ids_from_form("support") - {g.crew.crew_id}))
 
-    new_shift = Shift(date_time=date_time, duration=request.form.get("duration_shift") or None)
+    new_shift = Shift(date_time=date_time, hours=hours if hours in range(1, 25) else None,
+                      crew=[ShiftCrew(crew_id=g.crew.crew_id, role="lead")]
+                      + [ShiftCrew(crew_id=member.crew_id, role="support") for member in support])
     db.session.add(new_shift)
-    db.session.flush()
-
-    db.session.add(Barncrewshift(shift_id=new_shift.shift_id,
-                                 crew_id=g.crew.crew_id,
-                                 support_id=support.crew_id if support else None))
     db.session.commit()
 
     # redirecting means that refreshing the notes page doesn't create another shift
@@ -318,17 +374,43 @@ def shift_notes(shift_id):
 
     shift = db.get_or_404(Shift, shift_id)
 
-    done = {row.dog_id for row in Dogshift.query.filter_by(shift_id=shift.shift_id)}
+    saved = {pupdate.dog_id: pupdate for pupdate in get_pupdates(shift_id=shift_id)}
 
-    return render_template("addnotes.html", crew=g.crew, shift=shift, done=done,
-                           dogs=Dog.query.order_by(Dog.dog_name).all(),
-                           activities=ACTIVITIES, commands=COMMANDS)
+    # the dogs who lived here that day, and any others already written about
+    mentioned = saved.keys() | {friend.dog_id for pupdate in saved.values() for friend in pupdate.playmates}
+    dogs = Dog.query.filter(Dog.at_barn_on(shift.date_time.date()) | Dog.dog_id.in_(mentioned))
+
+    return render_template("addnotes.html", shift=shift, saved=saved, dogs=dogs.order_by(Dog.dog_name).all(),
+                           activities=Activity.query.order_by(Activity.activity_id).all(),
+                           commands=Command.query.order_by(Command.command_id).all())
+
+
+@app.route('/shifts')
+@login_required
+def shifts_page():
+    """Every shift, newest first"""
+
+    shifts = (Shift.query.order_by(Shift.date_time.desc(), Shift.shift_id.desc())
+              .options(selectinload(Shift.pupdate), selectinload(Shift.crew).selectinload(ShiftCrew.member)))
+    dog_counts = db.session.execute(select(DogPupdate.shift_id, func.count()).group_by(DogPupdate.shift_id))
+
+    return render_template("shifts.html", shifts=shifts.all(), dog_counts=dict(dog_counts.all()))
+
+
+@app.route('/shifts/<int:shift_id>')
+@login_required
+def shift_page(shift_id):
+    """Everything written down during one shift"""
+
+    shift = db.get_or_404(Shift, shift_id)
+
+    return render_template("shift.html", shift=shift, pupdates=get_pupdates(shift_id=shift_id))
 
 
 @app.route("/dog/notes.json", methods=['POST'])
 @login_required
 def dog_form():
-    """Gathers info about a dog from form and sends to database."""
+    """Save one dog's pupdate for a shift, replacing what was there"""
 
     dog = get_by_id(Dog, request.form.get("dog-id"))
     shift = get_by_id(Shift, request.form.get("shift-id"))
@@ -341,26 +423,38 @@ def dog_form():
         return jsonify({'error': 'Notes can be up to 3000 characters'}), 400
 
     # a command that wasn't practiced has no score
-    scores = [to_int(request.form.get(name)) for name, _ in COMMANDS]
-    scores = [score if score in range(1, 6) else None for score in scores]
+    scores = {command.command_id: to_int(request.form.get("score-%s" % command.command_id))
+              for command in Command.query}
+    scores = {command_id: score for command_id, score in scores.items() if score in range(1, 6)}
 
-    playmates = []
-    for field in ("dog1", "dog2"):
-        playmate = get_by_id(Dog, request.form.get(field))
-        if playmate and playmate.dog_id != dog.dog_id and playmate.dog_id not in playmates:
-            playmates.append(playmate.dog_id)
+    # the form says which pupdate it is changing, so two people can't replace each other's by accident
+    pupdate = DogPupdate.query.filter_by(shift_id=shift.shift_id, dog_id=dog.dog_id).first()
+    already_written = (jsonify({'error': "Somebody else just wrote %s's pupdate. Copy your notes, then reload the page."
+                                         % dog.dog_name}), 409)
+    if pupdate and pupdate.pupdate_id != to_int(request.form.get("pupdate-id")):
+        return already_written
 
-    save_pupdate(shift_id=shift.shift_id, dog_id=dog.dog_id, notes=notes, scores=scores, playmates=playmates,
-                 activities=[name for name, _ in ACTIVITIES if request.form.get(name) == "yes"])
-    db.session.commit()
+    if pupdate is None:
+        pupdate = DogPupdate(shift_id=shift.shift_id, dog_id=dog.dog_id)
 
-    return jsonify({"message": "Pupdate saved for " + dog.dog_name})
+    pupdate.record(notes=notes, activity_ids=ids_from_form("activity"), scores=scores,
+                   playmate_ids=ids_from_form("playmate"))
+    db.session.add(pupdate)
+
+    try:
+        db.session.commit()
+    except IntegrityError:
+        # they saved in the moment since we looked
+        db.session.rollback()
+        return already_written
+
+    return jsonify({"message": "Pupdate saved for " + dog.dog_name, "pupdate": pupdate.pupdate_id})
 
 
 @app.route('/submitnotes', methods=['POST'])
 @login_required
 def post_notes():
-    """submits general notes about the barn by updating the shift that has already been created"""
+    """Save the shift's own pupdate, about the barn as a whole"""
 
     shift = get_by_id(Shift, request.form.get('shift-id'))
 
@@ -373,10 +467,16 @@ def post_notes():
         flash("Notes Can Be Up To 3000 Characters", 'error')
         return redirect(url_for('shift_notes', shift_id=shift.shift_id))
 
-    shift.notes = notes
+    # writing nothing takes the pupdate away
+    if not notes:
+        shift.pupdate = None
+    elif shift.pupdate:
+        shift.pupdate.notes = notes
+    else:
+        shift.pupdate = ShiftPupdate(notes=notes)
     db.session.commit()
 
-    flash("You've Added General Barn Notes!", 'message')
+    flash("Shift Pupdate Saved!" if notes else "Shift Finished", 'message')
     return redirect("/thebarn")
 
 
@@ -386,9 +486,51 @@ def dog_page(dog_id):
     """A dog's profile: skills, friends and every pupdate"""
 
     dog = db.get_or_404(Dog, dog_id)
-    pupdates = get_pupdates(dog)
 
-    return render_template("dog.html", dog=dog, pupdates=pupdates, skills=get_skills(pupdates))
+    return render_template("dog.html", dog=dog, pupdates=get_pupdates(dog_id=dog_id), skills=get_skills(dog),
+                           kennels=Kennel.query.order_by(Kennel.kennel_id).all(), today=date.today())
+
+
+@app.route('/dogs/<int:dog_id>/home', methods=['POST'])
+@login_required
+def change_home(dog_id):
+    """Move a dog to another kennel, record its adoption, or bring it back"""
+
+    dog = db.get_or_404(Dog, dog_id)
+    kennel = get_by_id(Kennel, request.form.get("kennel"))
+    adopted = request.form.get("kennel") == "adopted"
+    latest = dog.stays[0] if dog.stays else None
+
+    def reject(message):
+        flash(message, 'error')
+        return redirect(url_for('dog_page', dog_id=dog_id))
+
+    try:
+        day = date.fromisoformat(request.form.get("date", ""))
+    except ValueError:
+        return reject("Please Choose a Date")
+
+    if not adopted and kennel is None:
+        return reject("Please Choose a Kennel")
+    if adopted and dog.kennel is None:
+        return reject(dog.dog_name + " Doesn't Live at the Barn Now")
+    if kennel and kennel == dog.kennel:
+        return reject(dog.dog_name + " Already Lives in That Kennel")
+    if latest and day < (latest.end_date or latest.start_date):
+        return reject("That Date is Before the Last Time %s Moved" % dog.dog_name)
+
+    if latest and latest.end_date is None:
+        latest.end_date = day
+        latest.end_reason = "adopted" if adopted else "moved"
+        # the old stay has to end before a new one can start
+        db.session.flush()
+    if kennel:
+        db.session.add(KennelStay(dog_id=dog_id, kennel_id=kennel.kennel_id, start_date=day))
+    db.session.commit()
+
+    flash("%s Was Adopted!" % dog.dog_name if adopted else "%s Moved to Kennel %s" % (dog.dog_name, kennel.kennel_id),
+          'message')
+    return redirect(url_for('dog_page', dog_id=dog_id))
 
 
 @app.route('/friends')
@@ -406,25 +548,14 @@ def friends_data():
 
     only = to_int(request.args.get('dog'))
 
-    # both dogs' pupdates can mention the same session, so count each pair once per shift
-    sessions = set()
-    for row in Dogplaymates.query:
-        for friend in {row.play_mate1, row.play_mate2} - {None, row.dog_id}:
-            sessions.add((row.shift_id, *sorted((row.dog_id, friend))))
-
-    pairs = Counter((a, b) for _, a, b in sessions)
-
-    if only is not None:
-        pairs = {pair: count for pair, count in pairs.items() if only in pair}
-
-    in_a_pair = {dog_id for pair in pairs for dog_id in pair}
-    dogs = Dog.query.filter(Dog.dog_id.in_(in_a_pair)).order_by(Dog.dog_name)
+    pairs = get_friendships(only)
+    dogs = (Dog.query.filter(Dog.dog_id.in_({dog_id for pair in pairs for dog_id in (pair.dog, pair.friend)}))
+            .order_by(Dog.dog_name))
 
     return jsonify({'dogs': [{'id': dog.dog_id, 'name': dog.dog_name,
                               'photo': url_for('static', filename='images/' + dog.photo),
                               'url': url_for('dog_page', dog_id=dog.dog_id)} for dog in dogs],
-                    'friendships': [{'source': a, 'target': b, 'times': times}
-                                    for (a, b), times in sorted(pairs.items(), key=lambda p: (-p[1], p[0]))]})
+                    'friendships': [{'source': pair.dog, 'target': pair.friend, 'times': pair.times} for pair in pairs]})
 
 
 @app.route('/adddog', methods=['GET'])
@@ -432,7 +563,7 @@ def friends_data():
 def add_dog_form():
     """Show the intake form"""
 
-    return render_template("adddog.html", form={})
+    return render_template("adddog.html", form={}, kennels=Kennel.query.order_by(Kennel.kennel_id).all())
 
 
 @app.route('/adddog', methods=['POST'])
@@ -442,14 +573,16 @@ def add_dog():
 
     def reject(message):
         flash(message, 'error')
-        return render_template("adddog.html", form=request.form), 400
+        return render_template("adddog.html", form=request.form,
+                               kennels=Kennel.query.order_by(Kennel.kennel_id).all()), 400
 
     dog_name = request.form.get('dog_name', '').strip()
     breed = request.form.get('breed', '').strip()
     gender = request.form.get('gender')
     altered = request.form.get('altered')
+    kennel = get_by_id(Kennel, request.form.get('kennel'))
 
-    if not dog_name or not breed or gender not in ('Female', 'Male') or altered not in ('true', 'false'):
+    if not dog_name or not breed or not kennel or gender not in ('Female', 'Male') or altered not in ('true', 'false'):
         return reject('Please Complete Missing Information')
 
     if len(dog_name) > 20 or len(breed) > 60:
@@ -479,14 +612,9 @@ def add_dog():
     filename = "%s-%s.%s" % (secure_filename(dog_name) or 'dog', uuid.uuid4().hex[:8], extension)
     file.save(os.path.join(app.config['UPLOAD_FOLDER'], filename))
 
-    #creates a new kennel for the new dog
-    new_kennel = Kennel(dog_door=True, size='Small', indoor=True)
-    db.session.add(new_kennel)
-    db.session.flush()
-
-    new_dog = Dog(dog_name=dog_name, breed=breed, age=age, gender=gender,
-                       kennel_id=new_kennel.kennel_id, altered=altered == 'true',
-                       intake_date=intake_date, dog_pic=filename)
+    new_dog = Dog(dog_name=dog_name, breed=breed, age=age, gender=gender, altered=altered == 'true',
+                  intake_date=intake_date, dog_pic=filename,
+                  stays=[KennelStay(kennel_id=kennel.kennel_id, start_date=intake_date.date())])
     db.session.add(new_dog)
     db.session.commit()
 
@@ -500,6 +628,7 @@ if __name__ == '__main__':
 
     PORT = int(os.environ.get("PORT", 5000))
 
-    DEBUG = "NO_DEBUG" not in os.environ
+    # debug mode lets visitors run code on the server, so a public demo never uses it
+    DEBUG = "NO_DEBUG" not in os.environ and not app.config['DEMO_MODE']
 
     app.run(host="0.0.0.0", port=PORT, debug=DEBUG)

@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+{% block title %}Past shifts{% endblock %}
+{% block content %}
+<section class="shift">
+    <a class="back" href="/thebarn">Back to the barn</a>
+    <div class="bar">
+        <h1>Past shifts</h1>
+    </div>
+    <ol class="shift-list">
+        {% for shift in shifts %}
+        <li>
+            <h2><a href="{{ url_for('shift_page', shift_id=shift.shift_id) }}">{{ shift.date_time|day }}</a></h2>
+            <p class="facts">{{ shift.date_time|clock }}{% if shift.hours %}, {{ shift.hours|hours }}{% endif %}{% if shift.crew %}, by {{ shift.crew_names|names }}{% endif %}. {{ dog_counts.get(shift.shift_id, 0) }} dog{{ "s" if dog_counts.get(shift.shift_id, 0) != 1 }} with pupdates.</p>
+            {% if shift.pupdate %}<p class="latest">{{ shift.pupdate.notes }}</p>{% endif %}
+        </li>
+        {% else %}
+        <li>No shifts yet. Start the first one from the barn.</li>
+        {% endfor %}
+    </ol>
+</section>
+{% endblock %}

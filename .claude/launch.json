@@ -7,7 +7,7 @@
       "runtimeArgs": [
         "DATABASE_URL=sqlite:///preview.db",
         "NO_DEBUG=1",
-        "DEMO_LOGIN=1",
+        "DEMO_MODE=1",
         "PORT=5077",
         "uv", "run", "--no-project", "--python", "3.13",
         "--with-requirements", "requirements.txt",

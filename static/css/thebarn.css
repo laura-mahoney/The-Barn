@@ -94,7 +94,7 @@ header.site {
   background: var(--ink);
 }
 
-header.site a {
+header.site a, header.site button {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
@@ -102,9 +102,10 @@ header.site a {
   text-decoration: none;
 }
 
-header.site a:hover { color: var(--sky); }
+header.site a:hover, header.site button:hover { color: var(--sky); }
 header.site :focus-visible { outline-color: var(--ball); }
-header.site nav { display: flex; gap: 22px; }
+header.site button { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
+header.site nav { display: flex; gap: 22px; white-space: nowrap; }
 
 header.site .brand {
   gap: 10px;
@@ -117,6 +118,12 @@ footer.site {
   color: white;
 }
 
+.demo-note {
+  padding: 8px var(--gutter);
+  background: var(--mist);
+  font-size: 15px;
+}
+
 .flash {
   padding: 12px var(--gutter);
   background: var(--ball);
@@ -127,6 +134,19 @@ footer.site {
   background: var(--problem);
   color: white;
 }
+
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 8px;
+  min-height: 44px;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.back::before { content: "←"; }
 
 
 /* buttons and forms */
@@ -164,6 +184,12 @@ input, select, textarea {
   font: 400 17px/1.4 Figtree, system-ui, sans-serif;
 }
 
+select {
+  padding-right: 40px;
+  appearance: none;
+  background: white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' fill='none' stroke='%2314181f' stroke-width='2'%3E%3Cpath d='M1 1l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center;
+}
+
 textarea { resize: vertical; }
 
 form.panel {
@@ -177,11 +203,29 @@ form.panel {
 
 .pair {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 16px;
 }
 
+.hidden-label { position: absolute; left: -999px; }
+
+.more summary { min-height: 44px; padding: 10px 0; color: var(--deep); font-weight: 600; cursor: pointer; }
+.more summary span { color: var(--ink); font-weight: 400; }
+.home { display: grid; gap: 16px; padding: 8px 0; }
+
+.stays li { padding: 6px 0; }
+
+.tag {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 99px;
+  background: var(--ball);
+  font: 600 14px/1.4 Figtree, system-ui, sans-serif;
+  vertical-align: middle;
+}
+
 .problem { color: var(--problem); font-weight: 600; }
+.problem.demo { color: var(--deep); }
 .problem:empty { display: none; }
 
 .account {
@@ -197,13 +241,6 @@ form.panel {
 
 .account h1 { font-size: 38px; }
 
-.demo {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-}
-
 
 /* landing page */
 
@@ -218,7 +255,29 @@ form.panel {
 
 .hero h1 { font-size: clamp(38px, 5.4vw, 68px); }
 .hero p { max-width: 34em; margin: 22px 0 30px; font-size: 19px; }
-.hero > img { justify-self: center; width: min(100%, 540px); }
+.hero .heart { justify-self: center; width: min(100%, 540px); }
+.hero .heart img { display: block; }
+
+/* the wrapper arrives and the picture beats, so leaving a hover doesn't replay the arrival */
+@media (prefers-reduced-motion: no-preference) {
+  .hero .heart { animation: arrive .6s ease-out backwards, beat 1.1s ease-in-out .6s 2; }
+}
+
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .hero .heart:hover img { animation: beat 1.1s ease-in-out infinite; }
+}
+
+@keyframes arrive {
+  0% { opacity: 0; transform: scale(.7); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes beat {
+  0%, 60%, 100% { transform: scale(1); }
+  15% { transform: scale(1.06); }
+  30% { transform: scale(1); }
+  45% { transform: scale(1.04); }
+}
 
 .actions { display: flex; flex-wrap: wrap; gap: 12px; }
 
@@ -261,6 +320,7 @@ form.panel {
 .today h2 { margin: 28px 0 10px; font-size: 24px; }
 .today .panel h2 { margin: 0; }
 .today small { color: inherit; }
+.shift-links { display: flex; flex-wrap: wrap; gap: 8px 24px; }
 .shift-notes { max-width: 62ch; margin-bottom: 14px; white-space: pre-wrap; }
 
 .pack, .friends, .shift { padding: clamp(28px, 4vw, 56px) var(--gutter); }
@@ -315,6 +375,7 @@ form.panel {
   background: var(--sky);
 }
 
+.profile .back { grid-column: 1 / -1; margin-bottom: -16px; }
 .profile img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 50%; border: 8px solid white; }
 .profile h1 { font-size: clamp(44px, 7vw, 76px); }
 .breed { font-size: 20px; }
@@ -353,9 +414,9 @@ form.panel {
 .timeline h3 { margin-bottom: 4px; }
 .timeline p { max-width: 62ch; }
 
-.timeline .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 
-.timeline .chips li {
+.chips li, .timeline .chips li {
   padding: 3px 11px;
   border: 0;
   border-radius: 99px;
@@ -420,6 +481,15 @@ form.panel {
 .shift { max-width: 860px; margin: auto; }
 .shift .bar { display: block; }
 .shift .bar p { margin: 10px 0; }
+.shift .bar .button { margin-top: 8px; }
+.shift > h2 { margin: 36px 0 12px; }
+
+.shift-list li { padding: 20px 0; border-top: 1px solid var(--line); }
+.shift-list h2 { font-size: 25px; }
+
+.recorded > li { display: flex; gap: 18px; padding: 18px 0; border-top: 1px solid var(--line); }
+.recorded img { flex: none; width: 64px; height: 64px; border-radius: 50%; object-fit: cover; }
+.recorded h3 { font: 700 23px var(--slab); }
 
 progress {
   width: 100%;
@@ -511,12 +581,13 @@ legend { padding: 0; font-weight: 600; }
 .scores fieldset { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
 .scores legend { margin-bottom: 4px; }
 
+.shift .written, .timeline .written { white-space: pre-line; }
 .shift form.panel { margin-top: 40px; background: var(--sky); }
 
 
 @media (max-width: 760px) {
   .hero, .quotes, .does dl, .today, .columns { grid-template-columns: 1fr; }
-  .hero > img { grid-row: 1; width: min(66%, 300px); }
+  .hero .heart { grid-row: 1; width: min(66%, 300px); }
   .quotes figure { display: grid; grid-template-columns: 84px 1fr; column-gap: 18px; }
   .quotes img { grid-row: span 2; width: 84px; }
   .quotes blockquote { margin-top: 0; }
@@ -529,4 +600,5 @@ legend { padding: 0; font-weight: 600; }
   .bar input { order: 3; flex: 1 1 100%; }
   .pack .button { margin-left: auto; }
   .scores { grid-template-columns: 1fr; }
+  header.site nav { gap: 16px; }
 }

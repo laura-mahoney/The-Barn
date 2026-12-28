@@ -35,6 +35,7 @@ def barn(monkeypatch, tmp_path):
 
     with app.app_context():
         db.drop_all()
+        db.create_all()
         assert seed.seed()
         yield app
         db.session.remove()
@@ -60,3 +61,21 @@ def crew(client):
 def shift_id(crew):
     answer = crew.post("/addnotes", data={"date": "2026-12-20", "time": "09:00"})
     return int(answer.location.rsplit("/", 1)[1])
+
+
+@pytest.fixture
+def no_tables(monkeypatch):
+    """The database with nothing in it, not even tables"""
+
+    monkeypatch.chdir(ROOT)
+
+    def clear():
+        db.session.remove()
+        everything = db.MetaData()
+        everything.reflect(db.engine)
+        everything.drop_all(db.engine)
+
+    with app.app_context():
+        clear()
+        yield db.engine
+        clear()

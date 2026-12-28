@@ -1,0 +1,8 @@
+{# What was written in one dog's pupdate. Used on dog pages and shift pages. #}
+{% macro recorded(p, show_scores=false) %}
+{% if p.notes %}<p class="written">{{ p.notes }}</p>{% endif %}
+{% if p.activities %}<ul class="chips" aria-label="Activities">{% for activity in p.activities %}<li>{{ activity.label }}</li>{% endfor %}</ul>{% endif %}
+{% if p.playmates %}<p class="played">Played with {% for d in p.playmates %}<a href="{{ url_for('dog_page', dog_id=d.dog_id) }}">{{ d.dog_name }}</a>{% if not loop.last %}{{ " and " if loop.revindex == 2 else ", " }}{% endif %}{% endfor %}</p>{% endif %}
+{% if show_scores and p.scores %}<p class="played">Scores out of 5: {% for row in p.scores %}{{ row.command.label }} {{ row.score }}{{ ", " if not loop.last }}{% endfor %}</p>
+{% elif not (p.notes or p.activities or p.playmates) %}<p class="played">{{ "Practiced commands" if p.scores else "Nothing written down" }}</p>{% endif %}
+{% endmacro %}

@@ -12,6 +12,18 @@ if (newShift) {
     newShift.time.value = `${two(now.getHours())}:${two(now.getMinutes())}`;
 }
 
+const support = document.querySelectorAll("[name=support]");
+
+if (support.length) {
+    const nameSupport = () => {
+        const names = [...support].filter((box) => box.checked).map((box) => box.nextElementSibling.textContent);
+        document.querySelector("#supportNames").textContent = names.join(", ") || "nobody else";
+    };
+
+    support.forEach((box) => box.addEventListener("change", nameSupport));
+    nameSupport();
+}
+
 const dogSearch = document.querySelector("#dogSearch");
 
 if (dogSearch) {
@@ -40,6 +52,7 @@ async function savePupdate(event) {
 
     button.disabled = true;
     problem.textContent = "";
+    problem.classList.remove("demo");
 
     try {
         const answer = await fetch(form.action, {method: "POST", body: new FormData(form)});
@@ -48,11 +61,13 @@ async function savePupdate(event) {
             throw new Error("You've been signed out. Copy your notes, then sign in again.");
         }
         if (!answer.ok) {
-            const {error} = await answer.json().catch(() => ({}));
+            const {error, demo} = await answer.json().catch(() => ({}));
+            problem.classList.toggle("demo", Boolean(demo));
             throw new Error(error || "That didn't save. Please try again.");
         }
 
-        form.reset();
+        // from now on this form changes the pupdate it just made
+        form.elements["pupdate-id"].value = (await answer.json()).pupdate;
         card.classList.add("done");
         card.open = false;
         card.querySelector("summary").focus();

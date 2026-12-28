@@ -1,60 +1,81 @@
-"""Database functions for thebarn database"""
+"""The Barn's database
+
+A pupdate exists at two levels: a shift_pupdate is about the barn as a whole, and a dog_pupdate is about
+one dog. Each shift has at most one shift_pupdate, and at most one dog_pupdate per dog.
+
+Changing a table here also needs a migration in migrations/versions.
+"""
 
 import os
+import sqlite3
+
 from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy import CheckConstraint, Engine, Index, MetaData, UniqueConstraint, event, text
+
+# every constraint gets a predictable name, so migrations can refer to it
+db = SQLAlchemy(metadata=MetaData(naming_convention={
+    "ix": "ix_%(table_name)s_%(column_0_N_name)s",
+    "uq": "uq_%(table_name)s_%(column_0_N_name)s",
+    "ck": "ck_%(table_name)s_%(constraint_name)s",
+    "fk": "fk_%(table_name)s_%(column_0_name)s",
+    "pk": "pk_%(table_name)s",
+}))
 
 
-db = SQLAlchemy()
+@event.listens_for(Engine, "connect")
+def check_foreign_keys(connection, _):
+    """SQLite ignores foreign keys unless each connection asks for them. PostgreSQL always checks them."""
 
-# (column, label) pairs. Scores are stored in the order of COMMANDS.
-ACTIVITIES = [('dogmountain', 'Dog mountain'), ('flirtpole', 'Flirt pole'), ('drills', 'Drills'),
-              ('walkonleash', 'Walk on leash'), ('pushups', 'Push-ups'), ('fetch', 'Fetch')]
-
-COMMANDS = [('wait', 'Wait'), ('sit', 'Sit'), ('down', 'Down'), ('drop', 'Drop'),
-            ('leaveit', 'Leave it'), ('shake', 'Shake'), ('stay', 'Stay')]
-
-################### Barncrew, Positions, Dog, Kennel, Shift ###################
-
-class Barncrew(db.Model):
-    """Creates Barn Crew Member"""
-
-    __tablename__ = "barncrew"
-
-    def __repr__(self):
-        return "<Crew ID: crew_id=%s First Name: fname=%s>" % (self.crew_id, self.fname)
-
-    crew_id = db.Column(db.Integer, autoincrement=True, primary_key=True)
-    fname = db.Column(db.String(20), nullable=False)
-    lname = db.Column(db.String(20), nullable=False)
-    email = db.Column(db.String(254), unique=True, nullable=False)
-    phone = db.Column(db.String(20), nullable=True)
-    password = db.Column(db.String(200), nullable=False)
-    pos_code = db.Column(db.String(10), db.ForeignKey("positions.pos_code")) 
+    if isinstance(connection, sqlite3.Connection):
+        connection.execute("PRAGMA foreign_keys = ON")
 
 
+################### People ###################
 
 class Positions(db.Model):
+    """A crew member's position at the rescue"""
 
-    __tablename__="positions"
-
-    def __repr__(self):
-        return "<Position ID: pos_id=%s>" % (self.pos_code)
+    __tablename__ = "positions"
 
     pos_code = db.Column(db.String(10), primary_key=True)
 
 
+class Barncrew(db.Model):
+    """A volunteer or staff member"""
+
+    __tablename__ = "barncrew"
+
+    crew_id = db.Column(db.Integer, primary_key=True)
+    fname = db.Column(db.String(20), nullable=False)
+    lname = db.Column(db.String(20), nullable=False)
+    email = db.Column(db.String(254), unique=True, nullable=False)
+    phone = db.Column(db.String(20))
+    password = db.Column(db.String(200), nullable=False)
+    pos_code = db.Column(db.ForeignKey("positions.pos_code"))
+
+
+################### Dogs and kennels ###################
+
+class Kennel(db.Model):
+    """A kennel. Dogs can share one."""
+
+    __tablename__ = "kennel"
+
+    kennel_id = db.Column(db.Integer, primary_key=True)
+    dog_door = db.Column(db.Boolean, default=True, nullable=False)
+    size = db.Column(db.String(10), nullable=False)
+    indoor = db.Column(db.Boolean, default=True, nullable=False)
+
 
 class Dog(db.Model):
-    """Creates dogs in the barn"""
-    
+    """A dog, whether it still lives at the barn or has been adopted"""
+
     __tablename__ = "dog"
+    __table_args__ = (CheckConstraint("gender IN ('Female', 'Male')", name="gender"),
+                      CheckConstraint("age BETWEEN 0 AND 40", name="age"))
 
-    def __repr__(self):
-        return "<Dog ID: dog_id=%s Dog Name: dog_name=%s>" % (self.dog_id, self.dog_name)
-
-    dog_id = db.Column(db.Integer, autoincrement=True, primary_key=True)
-    dog_name = db.Column(db.String(20), nullable=True) 
-    kennel_id = db.Column(db.Integer, db.ForeignKey("kennel.kennel_id"), nullable=False)
+    dog_id = db.Column(db.Integer, primary_key=True)
+    dog_name = db.Column(db.String(20), unique=True, nullable=False)
     breed = db.Column(db.String(60), nullable=False)
     gender = db.Column(db.String(10), nullable=False)
     altered = db.Column(db.Boolean, nullable=False)
@@ -62,8 +83,9 @@ class Dog(db.Model):
     intake_date = db.Column(db.DateTime, nullable=False)
     dog_pic = db.Column(db.String(200), nullable=False)
 
-
-    kennel = db.relationship('Kennel', backref='dogs')
+    # newest first
+    stays = db.relationship("KennelStay", back_populates="dog", cascade="all, delete-orphan",
+                            order_by="KennelStay.start_date.desc(), KennelStay.stay_id.desc()")
 
     @property
     def photo(self):
@@ -71,201 +93,199 @@ class Dog(db.Model):
 
         return os.path.basename(self.dog_pic)
 
+    @property
+    def kennel(self):
+        """The kennel the dog lives in now, or None"""
 
-class Kennel(db.Model):
-    """Prepares kennels for dogs"""
+        return next((stay.kennel for stay in self.stays if stay.end_date is None), None)
 
-    __tablename__ = "kennel"
+    @property
+    def adopted_on(self):
+        """The day the dog was adopted, or None if it lives at the barn"""
 
-    def __repr__(self):
-        return "<Kennel ID: kennel_id=%s>" % (self.kennel_id)
+        return self.stays[0].end_date if self.stays and self.stays[0].end_reason == "adopted" else None
 
-    kennel_id = db.Column(db.Integer, autoincrement=True, primary_key=True)
-    dog_door = db.Column(db.Boolean, default=True, nullable=False) #boolean DEFAULT true NOT NULL
-    size = db.Column(db.String(10), nullable=False)
-    indoor = db.Column(db.Boolean, default=True, nullable=False) #boolean DEFAULT true NOT NULL
+    @classmethod
+    def at_barn_on(cls, day):
+        """Condition for dogs that lived at the barn on a day"""
+
+        return cls.stays.any((KennelStay.start_date <= day)
+                             & (KennelStay.end_date.is_(None) | (KennelStay.end_date >= day)))
 
 
+class KennelStay(db.Model):
+    """One dog in one kennel, from one day to another. A stay without an end is where the dog lives now."""
+
+    __tablename__ = "kennel_stay"
+    __table_args__ = (
+        CheckConstraint("end_date >= start_date", name="ends_after_start"),
+        CheckConstraint("end_reason IN ('moved', 'adopted')", name="end_reason"),
+        CheckConstraint("(end_date IS NULL) = (end_reason IS NULL)", name="end_has_reason"),
+        # a dog can only live in one kennel at a time
+        Index("uq_kennel_stay_current", "dog_id", unique=True,
+              postgresql_where=text("end_date IS NULL"), sqlite_where=text("end_date IS NULL")))
+
+    stay_id = db.Column(db.Integer, primary_key=True)
+    dog_id = db.Column(db.ForeignKey("dog.dog_id"), nullable=False, index=True)
+    kennel_id = db.Column(db.ForeignKey("kennel.kennel_id"), nullable=False, index=True)
+    start_date = db.Column(db.Date, nullable=False)
+    end_date = db.Column(db.Date)
+    end_reason = db.Column(db.String(10))
+
+    dog = db.relationship("Dog", back_populates="stays")
+    kennel = db.relationship("Kennel")
+
+
+################### Shifts ###################
 
 class Shift(db.Model):
-    """Creates a shift object with"""
+    """One visit to the barn by one or more crew members"""
 
     __tablename__ = "shift"
+    __table_args__ = (CheckConstraint("hours > 0", name="hours"),)
 
-    def __repr__(self):
-        return "<Shift ID: shift_id=%s Date: date_time=%s>" % (self.shift_id, self.date_time)
+    shift_id = db.Column(db.Integer, primary_key=True)
+    date_time = db.Column(db.DateTime, nullable=False, index=True)
+    hours = db.Column(db.Integer)
 
-    shift_id = db.Column(db.Integer, autoincrement=True, primary_key=True)
-    date_time = db.Column(db.DateTime, nullable=False)
-    duration = db.Column(db.String(20), nullable=True)
-    notes = db.Column(db.String(3000), nullable=True)
+    # 'lead' sorts before 'support'
+    crew = db.relationship("ShiftCrew", order_by="ShiftCrew.role, ShiftCrew.crew_id", cascade="all, delete-orphan")
+    pupdate = db.relationship("ShiftPupdate", uselist=False, cascade="all, delete-orphan")
+    dog_pupdates = db.relationship("DogPupdate", back_populates="shift", cascade="all, delete-orphan")
 
-""" General notes will remain null because they don't get added until the submit button gets hit"""
-
-################### Barn and Dog Shift Relationships ###################
-
-class Barncrewshift(db.Model):
-    """Creates a shift/volunteer object"""
-
-    __tablename__ = "barncrewshift"
-
-    def __repr__(self):
-        return "<Shift ID: shift_id=%s Crew ID: crew_id=%s>" % (self.shift_id, self.crew_id)
-
-    bc_id = db.Column(db.Integer, autoincrement=True, primary_key=True, nullable=False)
-    shift_id = db.Column(db.Integer, db.ForeignKey("shift.shift_id"), nullable=False)
-    crew_id = db.Column(db.Integer, db.ForeignKey("barncrew.crew_id"), nullable=False)
-    support_id = db.Column(db.Integer, db.ForeignKey("barncrew.crew_id"), nullable=True)
+    @property
+    def crew_names(self):
+        return [worked.member.fname for worked in self.crew]
 
 
-    bcshift = db.relationship('Shift', backref='crew')
+class ShiftCrew(db.Model):
+    """Links a shift to everyone who worked it"""
+
+    __tablename__ = "shift_crew"
+    __table_args__ = (
+        CheckConstraint("role IN ('lead', 'support')", name="role"),
+        # one person leads each shift
+        Index("uq_shift_crew_lead", "shift_id", unique=True,
+              postgresql_where=text("role = 'lead'"), sqlite_where=text("role = 'lead'")))
+
+    shift_id = db.Column(db.ForeignKey("shift.shift_id"), primary_key=True)
+    crew_id = db.Column(db.ForeignKey("barncrew.crew_id"), primary_key=True, index=True)
+    role = db.Column(db.String(10), nullable=False)
+
+    member = db.relationship("Barncrew")
 
 
-class Dogshift(db.Model):
-    """Creates a shift/dog object-about invididual dog during a specific shift"""
+################### Pupdates about the whole barn ###################
 
-    __tablename__ = "dogshift"
+class ShiftPupdate(db.Model):
+    """What a shift's crew wrote about the barn as a whole"""
 
-    def __repr__(self):
-        return "<Shift ID: shift_id=%s Dog ID: dog_id=%s>" % (self.shift_id, self.dog_id)
+    __tablename__ = "shift_pupdate"
 
-    dogshift_id = db.Column(db.Integer, autoincrement=True, primary_key=True, nullable=False)
-    shift_id = db.Column(db.Integer, db.ForeignKey("shift.shift_id"), nullable=False)
-    dog_id = db.Column(db.Integer, db.ForeignKey("dog.dog_id"), nullable=False)
+    # sharing the shift's key is what limits a shift to one
+    shift_id = db.Column(db.ForeignKey("shift.shift_id"), primary_key=True)
     notes = db.Column(db.String(3000), nullable=False)
 
 
-    shift = db.relationship('Shift', backref='dog')
-    dog = db.relationship('Dog')
+################### Pupdates about one dog ###################
+
+class Activity(db.Model):
+    """Something a dog can do on a shift. Adding a row adds it to the pupdate form."""
+
+    __tablename__ = "activity"
+
+    activity_id = db.Column(db.Integer, primary_key=True)
+    label = db.Column(db.String(30), unique=True, nullable=False)
 
 
-################### Activities and Commands ###################
+class Command(db.Model):
+    """Something a dog can learn. Adding a row adds it to the pupdate form."""
 
-class Activities(db.Model):
-    """Creates an activities object for tracking individual dog activities as boolean data"""
+    __tablename__ = "command"
 
-    __tablename__ = "activities"
-
-    def __repr__(self):
-        return "<Activity ID: activity_id=%s>" % (self.activity_id)
-
-    activity_id = db.Column(db.Integer, autoincrement=True, primary_key=True, nullable=False)
-    dogmountain = db.Column(db.String(20), default=False, nullable=True)
-    flirtpole = db.Column(db.String(20), default=False, nullable=True)
-    drills = db.Column(db.String(20), default=False, nullable=True)
-    walkonleash = db.Column(db.String(20), default=False, nullable=True)
-    pushups = db.Column(db.String(20), default=False, nullable=True)
-    fetch = db.Column(db.String(20), default=False, nullable=True)
-
-    dsactivities = db.relationship('Dogshiftactivities')
+    command_id = db.Column(db.Integer, primary_key=True)
+    label = db.Column(db.String(30), unique=True, nullable=False)
 
 
-class Commands(db.Model):
-    """ Creates a commands object for tracking command skill progress on a scale from 1 to 5"""
+dog_pupdate_activity = db.Table(
+    "dog_pupdate_activity",
+    db.Column("pupdate_id", db.ForeignKey("dog_pupdate.pupdate_id"), primary_key=True),
+    db.Column("activity_id", db.ForeignKey("activity.activity_id"), primary_key=True, index=True))
 
-    __tablename__ = "commands"
-
-    def __repr__(self):
-        return "<Commands ID: commands_id=%s>" % (self.commands_id)
-
-    commands_id = db.Column(db.Integer, autoincrement=True, primary_key=True, nullable=False)
-    wait = db.Column(db.Integer, nullable=True)
-    sit = db.Column(db.Integer, nullable=True)
-    down = db.Column(db.Integer, nullable=True)
-    drop = db.Column(db.Integer, nullable=True)
-    leaveit = db.Column(db.Integer, nullable=True)
-    shake = db.Column(db.Integer, nullable=True)
-    stay = db.Column(db.Integer, nullable=True)
-
-    dscommands = db.relationship('Dogshiftcommands', back_populates='command')
+# who the pupdate's dog played with
+dog_pupdate_playmate = db.Table(
+    "dog_pupdate_playmate",
+    db.Column("pupdate_id", db.ForeignKey("dog_pupdate.pupdate_id"), primary_key=True),
+    db.Column("playmate_id", db.ForeignKey("dog.dog_id"), primary_key=True, index=True))
 
 
-################### DogShift Activities and Commands ###################
+class DogPupdate(db.Model):
+    """How one dog did during one shift"""
 
-class Dogshiftcommands(db.Model):
-    """Links a dog to commands learned during a specific shift"""
+    __tablename__ = "dog_pupdate"
+    __table_args__ = (UniqueConstraint("shift_id", "dog_id"),)
 
-    __tablename__ = "dogshiftcommands"
-    
-    def __repr__(self):
-        return "<DSCommands ID: dscommands_id=%s>" % (self.dscommands_id)
+    pupdate_id = db.Column(db.Integer, primary_key=True)
+    shift_id = db.Column(db.ForeignKey("shift.shift_id"), nullable=False)
+    dog_id = db.Column(db.ForeignKey("dog.dog_id"), nullable=False, index=True)
+    notes = db.Column(db.String(3000), nullable=False, default="")
 
-    dscommands_id = db.Column(db.Integer, primary_key=True)
-    commands_id = db.Column(db.Integer, db.ForeignKey('commands.commands_id'), nullable=False)
-    dogshift_id = db.Column(db.Integer, db.ForeignKey("dogshift.dogshift_id"), nullable=False)
-    score = db.Column(db.String(10), nullable=True)
+    shift = db.relationship("Shift", back_populates="dog_pupdates")
+    dog = db.relationship("Dog")
+    activities = db.relationship("Activity", secondary=dog_pupdate_activity, order_by="Activity.activity_id")
+    playmates = db.relationship("Dog", secondary=dog_pupdate_playmate, order_by="Dog.dog_name")
+    scores = db.relationship("CommandScore", cascade="all, delete-orphan", order_by="CommandScore.command_id")
 
-    dogshift = db.relationship('Dogshift', backref='dogshiftcommand')
+    @property
+    def scores_by_command(self):
+        return {row.command_id: row.score for row in self.scores}
 
-    command = db.relationship('Commands', back_populates='dscommands')
+    def record(self, notes, activity_ids, scores, playmate_ids):
+        """Replace everything written in this pupdate. scores is {command_id: 1 to 5}."""
 
-class Dogshiftactivities(db.Model):
-    """ """
+        self.notes = notes
+        self.activities = Activity.query.filter(Activity.activity_id.in_(activity_ids)).all()
+        self.playmates = Dog.query.filter(Dog.dog_id.in_(playmate_ids), Dog.dog_id != self.dog_id).all()
 
-    __tablename__ = "dogshiftactivities"
-    
-    def __repr__(self):
-        return "<DSActivities ID: dsactivities_id=%s>" % (self.dsactivities_id)
-
-    dsactivities_id = db.Column(db.Integer, primary_key=True, nullable=False)
-    activity_id = db.Column(db.Integer, db.ForeignKey("activities.activity_id"), nullable=True)
-    dogshift_id = db.Column(db.Integer, db.ForeignKey("dogshift.dogshift_id"), nullable=False)
-
-    dog = db.relationship('Dogshift')
-
-
-################### Dogplaymates ###################
-
-class Dogplaymates(db.Model):
-    """creates play groups as objects out of dog friends"""
-    
-    __tablename__ = "dogplaymates"
-
-    def __repr__(self):
-        return "<Dog ID: dog_id=%s Playmate1: play_mate1=%s Playmate2: play_mate2=%s>" % (self.dog_id, self.play_mate1, self.play_mate2)
-
-    id = db.Column(db.Integer, db.Sequence('dogplaymates_id_seq'), primary_key=True)
-    shift_id = db.Column(db.Integer, db.ForeignKey("shift.shift_id"), nullable=False)
-    dog_id = db.Column(db.Integer, db.ForeignKey("dog.dog_id"), nullable=False)
-    play_mate1 = db.Column(db.Integer, db.ForeignKey("dog.dog_id"), nullable=True)
-    play_mate2 = db.Column(db.Integer, db.ForeignKey("dog.dog_id"), nullable=True)
+        old = {row.command_id: row for row in self.scores}
+        for command_id, score in scores.items():
+            if command_id in old:
+                old[command_id].score = score
+            else:
+                self.scores.append(CommandScore(command_id=command_id, score=score))
+        for command_id in old.keys() - scores.keys():
+            self.scores.remove(old[command_id])
 
 
-def save_pupdate(shift_id, dog_id, notes="", activities=(), scores=(), playmates=()):
-    """Add everything one pupdate records. The caller commits.
+class CommandScore(db.Model):
+    """How well a dog did one command. A command that wasn't practiced has no row."""
 
-    activities: names from ACTIVITIES that the dog did
-    scores: a score from 1 to 5, or None, for each of COMMANDS
-    playmates: up to two dog ids
-    """
+    __tablename__ = "command_score"
+    __table_args__ = (CheckConstraint("score BETWEEN 1 AND 5", name="score"),)
 
-    dogshift = Dogshift(shift_id=shift_id, dog_id=dog_id, notes=notes)
-    activity = Activities(**{name: "yes" if name in activities else "no" for name, _ in ACTIVITIES})
-    command = Commands(**{name: score for (name, _), score in zip(COMMANDS, scores)})
-    db.session.add_all([dogshift, activity, command])
-    db.session.flush()
+    pupdate_id = db.Column(db.ForeignKey("dog_pupdate.pupdate_id"), primary_key=True)
+    command_id = db.Column(db.ForeignKey("command.command_id"), primary_key=True, index=True)
+    score = db.Column(db.Integer, nullable=False)
 
-    db.session.add(Dogshiftactivities(activity_id=activity.activity_id, dogshift_id=dogshift.dogshift_id))
-    db.session.add(Dogshiftcommands(commands_id=command.commands_id, dogshift_id=dogshift.dogshift_id,
-                                    score="".join(str(score or 0) for score in scores)))
+    command = db.relationship("Command")
 
-    if playmates:
-        db.session.add(Dogplaymates(shift_id=shift_id, dog_id=dog_id, play_mate1=playmates[0],
-                                    play_mate2=playmates[1] if len(playmates) > 1 else None))
+
+################### Connecting ###################
+
+def database_uri(uri=None):
+    """The address to connect to: the one given, or else a local PostgreSQL database"""
+
+    uri = uri or 'postgresql:///thebarn'
+
+    # Heroku hands out postgres:// addresses, which SQLAlchemy no longer accepts
+    if uri.startswith('postgres://'):
+        uri = uri.replace('postgres://', 'postgresql://', 1)
+
+    return uri
 
 
 def connect_to_db(app, db_uri=None):
     """Connect the database to Flask app."""
 
-    db_uri = db_uri or 'postgresql:///thebarn'
-
-    # Heroku hands out postgres:// addresses, which SQLAlchemy no longer accepts
-    if db_uri.startswith('postgres://'):
-        db_uri = db_uri.replace('postgres://', 'postgresql://', 1)
-
-    # Configure to use database.
-    app.config['SQLALCHEMY_DATABASE_URI'] = db_uri
-    app.config['SQLALCHEMY_ECHO'] = False
-    app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
-    db.app = app
+    app.config['SQLALCHEMY_DATABASE_URI'] = database_uri(db_uri)
     db.init_app(app)

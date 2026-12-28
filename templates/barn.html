@@ -4,16 +4,19 @@
 <section class="today">
     <div>
         <h1>Welcome to The Barn, {{ crew.fname }}</h1>
-        {% if noted_shift %}
-        <h2>Latest shift notes <small>{{ noted_shift.date_time|day }}, {{ noted_shift.date_time|clock }}</small></h2>
-        <p class="shift-notes">{{ noted_shift.notes }}</p>
+        {% if written_shift %}
+        <h2>Latest shift pupdate <small>{{ written_shift.date_time|day }}, {{ written_shift.date_time|clock }}</small></h2>
+        <p class="shift-notes">{{ written_shift.pupdate.notes }}</p>
         {% elif recent_shift %}
-        <p>The crew hasn't left any general notes yet.</p>
+        <p>Nobody has written a shift pupdate yet.</p>
         {% else %}
         <p>No shifts yet. Start the first one here.</p>
         {% endif %}
         {% if recent_shift %}
-        <a href="{{ url_for('shift_notes', shift_id=recent_shift.shift_id) }}">Add to the last shift, {{ recent_shift.date_time|day }} at {{ recent_shift.date_time|clock }}</a>
+        <p class="shift-links">
+            <a href="{{ url_for('shift_page', shift_id=recent_shift.shift_id) }}">Last shift, {{ recent_shift.date_time|day }} at {{ recent_shift.date_time|clock }}</a>
+            <a href="/shifts">All past shifts</a>
+        </p>
         {% endif %}
     </div>
     <form class="panel" id="newShift" action="/addnotes" method="POST">
@@ -22,22 +25,21 @@
             <label>Date <input type="date" name="date" required></label>
             <label>Time <input type="time" name="time" required></label>
         </div>
-        <div class="pair">
-            <label>Length
-                <select name="duration_shift">
-                    <option value="">Not sure yet</option>
-                    {% for length in ['1 hour', '2 hours', '3 hours', '4 hours'] %}<option>{{ length }}</option>{% endfor %}
-                </select>
-            </label>
-            <label>Working with
-                <select name="support_id">
-                    <option value="">Nobody</option>
-                    {% for member in all_crew if member.crew_id != crew.crew_id %}
-                    <option value="{{ member.crew_id }}">{{ member.fname }} {{ member.lname }}</option>
-                    {% endfor %}
-                </select>
-            </label>
-        </div>
+        <label>Length
+            <select name="hours">
+                <option value="">Not sure yet</option>
+                {% for hours in range(1, 9) %}<option value="{{ hours }}">{{ hours|hours }}</option>{% endfor %}
+            </select>
+        </label>
+        <details class="more">
+            <summary>Working with <span id="supportNames">nobody else</span></summary>
+            <fieldset class="toggles">
+                <legend class="hidden-label">Who else is on this shift</legend>
+                {% for member in all_crew if member.crew_id != crew.crew_id %}
+                <label><input type="checkbox" name="support" value="{{ member.crew_id }}"><span>{{ member.fname }} {{ member.lname }}</span></label>
+                {% endfor %}
+            </fieldset>
+        </details>
         <button class="button">Start shift</button>
     </form>
 </section>
@@ -53,7 +55,7 @@
         <li data-search="{{ (dog.dog_name ~ ' ' ~ dog.breed)|lower }}">
             <a href="{{ url_for('dog_page', dog_id=dog.dog_id) }}">
                 <img src="{{ url_for('static', filename='images/' + dog.photo) }}" alt="" width="288" height="288" loading="lazy">
-                <h3>{{ dog.dog_name }}</h3>
+                <h3>{{ dog.dog_name }}{% if dog.adopted_on %} <em class="tag">Adopted</em>{% endif %}</h3>
                 <p class="facts">{{ dog.age|age }}, {{ dog.breed }}</p>
                 <p class="latest">{{ latest_notes.get(dog.dog_id, "No pupdates yet.") }}</p>
             </a>

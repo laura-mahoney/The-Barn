@@ -1,0 +1,189 @@
+"""The rules the database enforces, the migrations, and the example queries in the README"""
+
+import os
+import re
+from datetime import date, datetime
+
+import pytest
+import sqlalchemy as sa
+from alembic import command as alembic
+from alembic.autogenerate import compare_metadata
+from alembic.config import Config
+from alembic.migration import MigrationContext
+from sqlalchemy.exc import IntegrityError
+
+import seed
+from model import (Activity, Command, CommandScore, Dog, DogPupdate, KennelStay, Shift, ShiftCrew, ShiftPupdate, db)
+
+
+# rules
+
+@pytest.mark.parametrize("row", [
+    lambda: DogPupdate(shift_id=1, dog_id=1),                                             # a second one for this shift
+    lambda: ShiftPupdate(shift_id=1, notes="Another"),
+    lambda: DogPupdate(shift_id=1, dog_id=999),                                           # no such dog
+    lambda: CommandScore(pupdate_id=1, command_id=99, score=3),                          # no such command
+    lambda: ShiftCrew(shift_id=1, crew_id=5, role="lead"),                                # a second lead
+    lambda: ShiftCrew(shift_id=1, crew_id=5, role="boss"),
+    lambda: KennelStay(dog_id=1, kennel_id=2, start_date=date(2026, 1, 1)),               # in two kennels at once
+    lambda: KennelStay(dog_id=1, kennel_id=2, start_date=date(2016, 1, 2), end_date=date(2016, 1, 1),
+                       end_reason="moved"),
+    lambda: KennelStay(dog_id=1, kennel_id=2, start_date=date(2016, 1, 1), end_date=date(2016, 1, 2)),  # no reason
+    lambda: Shift(date_time=datetime(2026, 1, 1), hours=0),
+    lambda: Activity(label="Fetch"),
+])
+def test_the_database_refuses(barn, row):
+    db.session.add(row())
+    with pytest.raises(IntegrityError):
+        db.session.commit()
+    db.session.rollback()
+
+
+def test_scores_stay_between_1_and_5(barn):
+    db.session.execute(sa.update(CommandScore).values(score=5))
+    with pytest.raises(IntegrityError):
+        db.session.execute(sa.update(CommandScore).values(score=6))
+    db.session.rollback()
+
+
+# migrations
+
+def test_migrations_build_the_same_tables_as_the_models(no_tables):
+    seed.update_tables(no_tables)
+    with no_tables.connect() as connection:
+        assert compare_metadata(MigrationContext.configure(connection), db.metadata) == []
+
+    # running them again changes nothing, and the starting data still fits
+    seed.update_tables(no_tables)
+    assert seed.seed() is True
+    assert (Activity.query.count(), Command.query.count()) == (6, 7)
+
+
+def old_tables(engine):
+    """The original tables, as they were before there were migrations"""
+
+    with engine.connect() as connection:
+        config = Config("alembic.ini")
+        config.attributes["connection"] = connection
+        alembic.upgrade(config, "0001")
+        connection.execute(sa.text("DROP TABLE alembic_version"))
+        connection.commit()
+
+    tables = sa.MetaData()
+    tables.reflect(engine)
+    return tables.tables
+
+
+def load_2017(engine):
+    """Fill the original tables from the 2017 dump"""
+
+    tables = old_tables(engine)
+    with open("seed_data/thebarn-2017.sql") as dump:
+        blocks = {name: (columns.replace('"', "").split(", "), rows.splitlines()) for name, columns, rows in
+                  re.findall(r"^COPY (\w+) \((.*?)\) FROM stdin;\n(.*?)^\\\.$", dump.read(), re.S | re.M)}
+
+    def value(column, words):
+        if words == r"\N":
+            return None
+        kind = column.type.python_type
+        if kind is bool:
+            return words == "t"
+        return datetime.fromisoformat(words) if kind is datetime else kind(words)
+
+    with engine.begin() as connection:
+        for table in sa.inspect(engine).get_sorted_table_and_fkc_names():
+            name = table[0]
+            if name in blocks and blocks[name][1]:
+                columns, rows = blocks[name]
+                rows = [{c: value(tables[name].c[c], words) for c, words in zip(columns, row.split("\t"))}
+                        for row in rows]
+                # there were no photos yet
+                connection.execute(tables[name].insert(), [row | {"dog_pic": ""} if name == "dog" else row for row in rows])
+        connection.execute(sa.text("ALTER TABLE dog DROP COLUMN dog_pic"))
+
+
+def summary():
+    """{(shift, dog): what was recorded}, without the notes"""
+
+    db.session.remove()
+    return {(p.shift.date_time, p.dog_id): ([a.label for a in p.activities], {d.dog_id for d in p.playmates},
+                                            p.scores_by_command) for p in DogPupdate.query}
+
+
+def test_the_2017_database_keeps_everything(no_tables):
+    load_2017(no_tables)
+    with no_tables.connect() as connection:
+        count = {name: connection.scalar(sa.text("SELECT count(*) FROM " + name))
+                 for name in ("shift", "dog", "barncrew")}
+        written = connection.scalar(sa.text("SELECT count(*) FROM (SELECT DISTINCT shift_id, dog_id FROM dogshift) d"))
+        notes = {row.notes for row in connection.execute(sa.text("SELECT notes FROM dogshift")) if row.notes}
+        shift_notes = connection.scalar(sa.text("SELECT count(*) FROM shift WHERE notes <> ''"))
+
+    seed.update_tables(no_tables)
+
+    migrated = summary()
+    assert len(migrated) >= written > 0
+    assert Shift.query.count() == count["shift"] and Dog.query.count() == count["dog"]
+    assert ShiftPupdate.query.count() == shift_notes > 0
+    for note in notes:
+        assert DogPupdate.query.filter(DogPupdate.notes.contains(note, autoescape=True)).first()
+    assert all(dog.kennel for dog in Dog.query)
+    assert all(os.path.exists("static/images/" + dog.photo) for dog in Dog.query)
+    assert all(shift.hours for shift in Shift.query)
+
+    # the starting data was copied from this dump by hand, so the two should agree
+    db.session.remove()
+    db.drop_all()
+    db.create_all()
+    assert seed.seed()
+    seeded = summary()
+    assert len(seeded) == 78
+    assert {key: migrated.get(key) for key in seeded} == seeded
+
+
+def test_migrating_two_pupdates_for_one_dog(no_tables):
+    tables = old_tables(no_tables)
+    with no_tables.begin() as connection:
+        def add(table, **values):
+            connection.execute(tables[table].insert().values(**values))
+
+        add("barncrew", crew_id=1, fname="A", lname="B", email="a@example.com", password="x")
+        add("kennel", kennel_id=1, dog_door=True, size="Small", indoor=True)
+        for i, name in enumerate(("Rex", "Pip", "Moe"), 1):
+            add("dog", dog_id=i, dog_name=name, kennel_id=1, breed="Mutt", gender="Male", altered=True, age=2,
+                intake_date=datetime(2026, 1, 1), dog_pic=name + ".jpg")
+        add("shift", shift_id=1, date_time=datetime(2026, 2, 1), duration="Duration")
+        # nobody else on the shift but the same person listed twice
+        add("barncrewshift", shift_id=1, crew_id=1, support_id=1)
+        for i, (notes, digits, mate) in enumerate((("First", "4400000", 2), ("Second", "0300000", 3)), 1):
+            add("dogshift", dogshift_id=i, shift_id=1, dog_id=1, notes=notes)
+            add("commands", commands_id=i)
+            add("dogshiftcommands", commands_id=i, dogshift_id=i, score=digits)
+            add("dogplaymates", shift_id=1, dog_id=1, play_mate1=mate, play_mate2=1)
+
+    seed.update_tables(no_tables)
+    pupdate = DogPupdate.query.one()
+    assert pupdate.notes == "First\n\nSecond"
+    assert list(pupdate.scores_by_command.values()) == [4, 3]
+    assert [dog.dog_name for dog in pupdate.playmates] == ["Moe", "Pip"]
+    assert [(row.crew_id, row.role) for row in pupdate.shift.crew] == [(1, "lead")]
+    assert pupdate.shift.hours is None
+
+
+def test_a_length_that_makes_no_sense_stops_the_migration(no_tables):
+    tables = old_tables(no_tables)
+    with no_tables.begin() as connection:
+        connection.execute(tables["shift"].insert().values(date_time=datetime(2026, 2, 1), duration="ages"))
+    with pytest.raises(ValueError, match="ages"):
+        seed.update_tables(no_tables)
+    assert "dogshift" in sa.inspect(no_tables).get_table_names()
+
+
+# the README
+
+def test_readme_queries(barn):
+    with open("README.md") as readme:
+        queries = re.findall(r"```sql\n(.*?)```", readme.read(), re.S)
+    assert len(queries) == 3
+    for query in queries:
+        assert db.session.execute(sa.text(query)).fetchall()

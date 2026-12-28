@@ -1,7 +1,9 @@
 {% extends 'base.html' %}
+{% from 'pupdate_parts.html' import recorded %}
 {% block title %}{{ dog.dog_name }} at The Barn{% endblock %}
 {% block content %}
 <section class="profile">
+    <a class="back" href="/thebarn">Back to the barn</a>
     <img src="{{ url_for('static', filename='images/' + dog.photo) }}" alt="{{ dog.dog_name }}" width="288" height="288">
     <div>
         <h1>{{ dog.dog_name }}</h1>
@@ -10,7 +12,8 @@
             <div><dt>Age</dt><dd>{{ dog.age|age }}</dd></div>
             <div><dt>Gender</dt><dd>{{ dog.gender }}</dd></div>
             <div><dt>Altered</dt><dd>{{ "Yes" if dog.altered else "No" }}</dd></div>
-            <div><dt>Kennel</dt><dd>{{ dog.kennel_id }}</dd></div>
+            {% if dog.adopted_on %}<div><dt>Adopted</dt><dd>{{ dog.adopted_on|day }}</dd></div>
+            {% elif dog.kennel %}<div><dt>Kennel</dt><dd>{{ dog.kennel.kennel_id }}</dd></div>{% endif %}
             <div><dt>At the barn since</dt><dd>{{ dog.intake_date|day }}</dd></div>
         </dl>
     </div>
@@ -22,11 +25,8 @@
         <ol class="timeline">
             {% for p in pupdates %}
             <li>
-                <h3>{{ p.date|day }} <small>{{ p.date|clock }}{% if p.crew %}, by {{ p.crew|join(" and ") }}{% endif %}</small></h3>
-                {% if p.notes %}<p>{{ p.notes }}</p>{% endif %}
-                {% if p.activities %}<ul class="chips" aria-label="Activities">{% for activity in p.activities %}<li>{{ activity }}</li>{% endfor %}</ul>{% endif %}
-                {% if p.playmates %}<p class="played">Played with {% for d in p.playmates %}<a href="{{ url_for('dog_page', dog_id=d.dog_id) }}">{{ d.dog_name }}</a>{{ " and " if not loop.last }}{% endfor %}</p>{% endif %}
-                {% if not (p.notes or p.activities or p.playmates) %}<p class="played">Practiced commands</p>{% endif %}
+                <h3><a href="{{ url_for('shift_page', shift_id=p.shift_id) }}">{{ p.shift.date_time|day }}</a> <small>{{ p.shift.date_time|clock }}{% if p.shift.crew %}, by {{ p.shift.crew_names|names }}{% endif %}</small></h3>
+                {{ recorded(p) }}
             </li>
             {% else %}
             <li>No pupdates yet. Start a shift to add the first one.</li>
@@ -56,6 +56,29 @@
         <section>
             <h2>Friends</h2>
             <div class="graph small" data-src="{{ url_for('friends_data', dog=dog.dog_id) }}" data-dog="{{ dog.dog_id }}"></div>
+        </section>
+        <section>
+            <h2>Kennels</h2>
+            <ul class="stays">
+                {% for stay in dog.stays %}
+                <li><b>Kennel {{ stay.kennel_id }}</b> {{ stay.start_date|day }} to {{ stay.end_date|day if stay.end_date else "now" }}{{ ", then adopted" if stay.end_reason == "adopted" }}</li>
+                {% endfor %}
+            </ul>
+            <details class="more">
+                <summary>{{ "Move or adopt" if dog.kennel else "Bring back" }}</summary>
+                <form class="home" action="{{ url_for('change_home', dog_id=dog.dog_id) }}" method="POST">
+                    <label>{{ dog.dog_name }}
+                        <select name="kennel" required>
+                            {% if dog.kennel %}<option value="adopted">was adopted</option>{% endif %}
+                            {% for kennel in kennels if kennel != dog.kennel %}
+                            <option value="{{ kennel.kennel_id }}">moved to kennel {{ kennel.kennel_id }}, {{ kennel.size|lower }}</option>
+                            {% endfor %}
+                        </select>
+                    </label>
+                    <label>On <input type="date" name="date" value="{{ today.isoformat() }}" required></label>
+                    <button class="button">Save</button>
+                </form>
+            </details>
         </section>
     </div>
 </div>
