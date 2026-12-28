@@ -3,6 +3,9 @@
 A shift log for the volunteers of a dog shelter. Each shift, the crew records how
 every dog is doing in a short "pupdate", and the next crew sees it when they sign in.
 
+**[Try the live demo](https://the-barn-w17i.onrender.com)**. It can take up to a minute to wake up, and nothing you
+change is saved.
+
 ![The landing page](docs/landing.jpg)
 
 ## What it does
