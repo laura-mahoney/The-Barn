@@ -1,0 +1,66 @@
+{% extends 'base.html' %}
+{% block title %}{{ dog.dog_name }} at The Barn{% endblock %}
+{% block content %}
+<section class="profile">
+    <img src="{{ url_for('static', filename='images/' + dog.photo) }}" alt="{{ dog.dog_name }}" width="288" height="288">
+    <div>
+        <h1>{{ dog.dog_name }}</h1>
+        <p class="breed">{{ dog.breed }}</p>
+        <dl>
+            <div><dt>Age</dt><dd>{{ dog.age|age }}</dd></div>
+            <div><dt>Gender</dt><dd>{{ dog.gender }}</dd></div>
+            <div><dt>Altered</dt><dd>{{ "Yes" if dog.altered else "No" }}</dd></div>
+            <div><dt>Kennel</dt><dd>{{ dog.kennel_id }}</dd></div>
+            <div><dt>At the barn since</dt><dd>{{ dog.intake_date|day }}</dd></div>
+        </dl>
+    </div>
+</section>
+
+<div class="columns">
+    <section>
+        <h2>Pupdates</h2>
+        <ol class="timeline">
+            {% for p in pupdates %}
+            <li>
+                <h3>{{ p.date|day }} <small>{{ p.date|clock }}{% if p.crew %}, by {{ p.crew|join(" and ") }}{% endif %}</small></h3>
+                {% if p.notes %}<p>{{ p.notes }}</p>{% endif %}
+                {% if p.activities %}<ul class="chips" aria-label="Activities">{% for activity in p.activities %}<li>{{ activity }}</li>{% endfor %}</ul>{% endif %}
+                {% if p.playmates %}<p class="played">Played with {% for d in p.playmates %}<a href="{{ url_for('dog_page', dog_id=d.dog_id) }}">{{ d.dog_name }}</a>{{ " and " if not loop.last }}{% endfor %}</p>{% endif %}
+                {% if not (p.notes or p.activities or p.playmates) %}<p class="played">Practiced commands</p>{% endif %}
+            </li>
+            {% else %}
+            <li>No pupdates yet. Start a shift to add the first one.</li>
+            {% endfor %}
+        </ol>
+    </section>
+
+    <div>
+        <section>
+            <h2>Skills</h2>
+            {% if skills %}
+            <p class="hint">Average score out of 5, and every score over time</p>
+            <ul class="skills">
+                {% for skill in skills %}
+                <li>
+                    <span>{{ skill.label }}</span>
+                    <span class="track"><i style="width: {{ skill.average * 20 }}%"></i></span>
+                    <b>{{ skill.average }}</b>
+                    {% if skill.scores|length > 1 %}
+                    <svg viewBox="-3 -1 106 28" role="img" aria-label="Scores over time: {{ skill.scores|join(', ') }}"><polyline points="{{ skill.line }}"/></svg>
+                    {% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}<p>No scores yet.</p>{% endif %}
+        </section>
+        <section>
+            <h2>Friends</h2>
+            <div class="graph small" data-src="{{ url_for('friends_data', dog=dog.dog_id) }}" data-dog="{{ dog.dog_id }}"></div>
+        </section>
+    </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<script src="{{ url_for('static', filename='js/friends.js') }}"></script>
+{% endblock %}

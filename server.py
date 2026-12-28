@@ -3,6 +3,7 @@
 import os
 import secrets
 import uuid
+from collections import Counter
 from datetime import datetime
 from functools import wraps
 
@@ -11,8 +12,8 @@ from flask import Flask, flash, g, jsonify, redirect, render_template, request, 
 from jinja2 import StrictUndefined
 from werkzeug.utils import secure_filename
 
-from model import (Activities, Barncrew, Barncrewshift, Commands, Dog, Dogplaymates, Dogshift,
-                   Dogshiftactivities, Dogshiftcommands, Kennel, Shift, connect_to_db, db)
+from model import (ACTIVITIES, COMMANDS, Activities, Barncrew, Barncrewshift, Dog, Dogplaymates, Dogshift,
+                   Dogshiftactivities, Dogshiftcommands, Kennel, Shift, connect_to_db, db, save_pupdate)
 
 app = Flask(__name__)
 
@@ -28,11 +29,11 @@ app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 0
 
 app.jinja_env.undefined = StrictUndefined
 
-# (form field, label on the chart), in the order the scores are stored
-COMMANDS = [('wait', 'Wait'), ('sit', 'Sit'), ('down', 'Down'), ('drop', 'Drop'),
-            ('leaveit', 'Leave It'), ('shake', 'Shake'), ('stay', 'Stay')]
+# Other sites can't submit forms with a crew member's session
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 
-COMMAND_COLORS = ["#96FFF3", "#96D7FF", "#96A2FF", "#96FFBF", "#A2FF96", "#8BFCE6", "#A1BFFF"]
+# Lets visitors look around as the first crew member, without an account
+app.config['DEMO_LOGIN'] = 'DEMO_LOGIN' in os.environ
 
 
 # helpers
@@ -50,7 +51,7 @@ def login_required(view):
         if g.crew is None:
             session.pop('crew_id', None)
 
-            if request.path in ('/dog/notes.json', '/getintakedata', '/reports.json'):
+            if request.path.endswith('.json'):
                 return jsonify({'error': 'Please sign in again'}), 401
 
             flash("Please Sign In First", 'error')
@@ -90,6 +91,66 @@ def image_extension(file):
     return None
 
 
+@app.template_filter('day')
+def format_day(date):
+    return f"{date:%B} {date.day}, {date.year}"
+
+
+@app.template_filter('clock')
+def format_time(date):
+    return f"{date.hour % 12 or 12}:{date:%M} {'am' if date.hour < 12 else 'pm'}"
+
+
+@app.template_filter('age')
+def format_age(years):
+    if years < 1:
+        months = max(1, round(years * 12))
+        return f"{months} month{'s' if months != 1 else ''}"
+    return f"{years:g} year{'s' if years != 1 else ''}"
+
+
+def get_pupdates(dog):
+    """Everything recorded about a dog, newest shift first"""
+
+    crew = {member.crew_id: member.fname for member in Barncrew.query}
+    names = {d.dog_id: d for d in Dog.query}
+    played = {}
+    for row in Dogplaymates.query.filter_by(dog_id=dog.dog_id):
+        played.setdefault(row.shift_id, []).extend(
+            names[i] for i in (row.play_mate1, row.play_mate2) if i in names and i != dog.dog_id)
+
+    rows = (db.session.query(Dogshift, Shift, Activities, Dogshiftcommands)
+            .join(Shift, Dogshift.shift_id == Shift.shift_id)
+            .outerjoin(Dogshiftactivities, Dogshiftactivities.dogshift_id == Dogshift.dogshift_id)
+            .outerjoin(Activities, Activities.activity_id == Dogshiftactivities.activity_id)
+            .outerjoin(Dogshiftcommands, Dogshiftcommands.dogshift_id == Dogshift.dogshift_id)
+            .filter(Dogshift.dog_id == dog.dog_id)
+            .order_by(Shift.date_time.desc(), Dogshift.dogshift_id.desc()))
+
+    return [{'date': shift.date_time,
+             'crew': [crew[c.crew_id] for c in shift.crew if c.crew_id in crew],
+             'notes': dogshift.notes,
+             'activities': [label for name, label in ACTIVITIES if done and getattr(done, name) == 'yes'],
+             'playmates': list(dict.fromkeys(played.get(shift.shift_id, []))),
+             'scores': scored.score if scored and scored.score else ''}
+            for dogshift, shift, done, scored in rows]
+
+
+def get_skills(pupdates):
+    """For each command: the average score, and the points of a line showing every score over time"""
+
+    skills = []
+    for i, (_, label) in enumerate(COMMANDS):
+        scores = [int(p['scores'][i]) for p in reversed(pupdates) if p['scores'][i:i + 1] in tuple('12345')]
+        if scores:
+            step = 100 / max(1, len(scores) - 1)
+            skills.append({'label': label,
+                           'average': round(sum(scores) / len(scores), 1),
+                           'scores': scores,
+                           'line': " ".join(f"{n * step:.1f},{28 - score * 5}" for n, score in enumerate(scores))})
+    return skills
+
+
 # routes
 #####################################################################
 
@@ -99,6 +160,19 @@ def index_page():
     """The Barn Homepage"""
 
     return render_template("homepage.html")
+
+
+@app.route('/demo', methods=['POST'])
+def demo_sign_in():
+    """Sign a visitor in as the first crew member, if the demo is turned on"""
+
+    crew = Barncrew.query.order_by(Barncrew.crew_id).first() if app.config['DEMO_LOGIN'] else None
+    if crew is None:
+        flash("The demo isn't available right now", 'error')
+        return redirect('/sign_in')
+
+    session['crew_id'] = crew.crew_id
+    return redirect('/thebarn')
 
 
 @app.route('/register', methods=["GET"])
@@ -184,11 +258,21 @@ def sign_in_process():
 def logged_in():
     """The dashboard: latest shift notes and all of the dogs"""
 
+    # the first note we meet for each dog is its latest
+    latest_notes = {}
+    for dogshift in (Dogshift.query.join(Shift, Dogshift.shift_id == Shift.shift_id)
+                     .filter(Dogshift.notes != "")
+                     .order_by(Shift.date_time.desc(), Dogshift.dogshift_id.desc())):
+        latest_notes.setdefault(dogshift.dog_id, dogshift.notes)
+
     return render_template("barn.html",
                            crew=g.crew,
-                           dogs=Dog.query.order_by(Dog.dog_id).all(),
+                           dogs=Dog.query.order_by(Dog.dog_name).all(),
+                           latest_notes=latest_notes,
                            all_crew=Barncrew.query.order_by(Barncrew.fname).all(),
-                           recent_shift=Shift.query.order_by(Shift.date_time.desc()).first())
+                           recent_shift=Shift.query.order_by(Shift.date_time.desc()).first(),
+                           noted_shift=Shift.query.filter(Shift.notes != "")
+                           .order_by(Shift.date_time.desc()).first())
 
 
 @app.route('/logout')
@@ -234,8 +318,11 @@ def shift_notes(shift_id):
 
     shift = db.get_or_404(Shift, shift_id)
 
-    return render_template("addnotes.html", crew=g.crew, shift=shift,
-                           dogs=Dog.query.order_by(Dog.dog_id).all(), commands=COMMANDS)
+    done = {row.dog_id for row in Dogshift.query.filter_by(shift_id=shift.shift_id)}
+
+    return render_template("addnotes.html", crew=g.crew, shift=shift, done=done,
+                           dogs=Dog.query.order_by(Dog.dog_name).all(),
+                           activities=ACTIVITIES, commands=COMMANDS)
 
 
 @app.route("/dog/notes.json", methods=['POST'])
@@ -254,10 +341,8 @@ def dog_form():
         return jsonify({'error': 'Notes can be up to 3000 characters'}), 400
 
     # a command that wasn't practiced has no score
-    scores = {}
-    for field, _ in COMMANDS:
-        score = to_int(request.form.get(field))
-        scores[field] = score if score in range(1, 6) else None
+    scores = [to_int(request.form.get(name)) for name, _ in COMMANDS]
+    scores = [score if score in range(1, 6) else None for score in scores]
 
     playmates = []
     for field in ("dog1", "dog2"):
@@ -265,30 +350,8 @@ def dog_form():
         if playmate and playmate.dog_id != dog.dog_id and playmate.dog_id not in playmates:
             playmates.append(playmate.dog_id)
 
-    new_notes = Dogshift(shift_id=shift.shift_id, dog_id=dog.dog_id, notes=notes)
-    new_activity = Activities(dogmountain=request.form.get("dogmountain"),
-                              flirtpole=request.form.get("flirtpole"),
-                              drills=request.form.get("drills"),
-                              walkonleash=request.form.get("leash"),
-                              pushups=request.form.get("pushups"),
-                              fetch=request.form.get("fetch"))
-    new_command = Commands(**scores)
-
-    db.session.add_all([new_notes, new_activity, new_command])
-    db.session.flush()
-
-    if playmates:
-        db.session.add(Dogplaymates(shift_id=shift.shift_id, dog_id=dog.dog_id,
-                                    play_mate1=playmates[0],
-                                    play_mate2=playmates[1] if len(playmates) > 1 else None))
-
-    db.session.add(Dogshiftactivities(activity_id=new_activity.activity_id,
-                                      dogshift_id=new_notes.dogshift_id))
-
-    # one digit per command, with 0 for the ones that weren't scored
-    db.session.add(Dogshiftcommands(commands_id=new_command.commands_id,
-                                    dogshift_id=new_notes.dogshift_id,
-                                    score="".join(str(scores[field] or 0) for field, _ in COMMANDS)))
+    save_pupdate(shift_id=shift.shift_id, dog_id=dog.dog_id, notes=notes, scores=scores, playmates=playmates,
+                 activities=[name for name, _ in ACTIVITIES if request.form.get(name) == "yes"])
     db.session.commit()
 
     return jsonify({"message": "Pupdate saved for " + dog.dog_name})
@@ -317,73 +380,59 @@ def post_notes():
     return redirect("/thebarn")
 
 
-@app.route('/getintakedata', methods=['GET'])
+@app.route('/dogs/<int:dog_id>')
 @login_required
-def get_intake():
-    """A dog's profile, with its most recent pupdate"""
+def dog_page(dog_id):
+    """A dog's profile: skills, friends and every pupdate"""
 
-    dog = get_by_id(Dog, request.args.get('currentDogId'))
-    if dog is None:
-        return jsonify({'error': 'That dog is no longer in the barn'}), 404
+    dog = db.get_or_404(Dog, dog_id)
+    pupdates = get_pupdates(dog)
 
-    latest = (Dogshift.query.join(Shift, Dogshift.shift_id == Shift.shift_id)
-              .filter(Dogshift.dog_id == dog.dog_id, Dogshift.notes != "")
-              .order_by(Shift.date_time.desc(), Dogshift.dogshift_id.desc())
-              .first())
-
-    return jsonify({'dogid': dog.dog_id,
-                    'name': dog.dog_name,
-                    'recentnotes': latest.notes if latest else None,
-                    'kennel': dog.kennel_id,
-                    'breed': dog.breed,
-                    'gender': dog.gender,
-                    'altered': dog.altered,
-                    'age': dog.age,
-                    'intakedate': dog.intake_date.strftime("%B %d, %Y")})
+    return render_template("dog.html", dog=dog, pupdates=pupdates, skills=get_skills(pupdates))
 
 
-@app.route('/reports.json', methods=['GET', 'POST'])
+@app.route('/friends')
 @login_required
-def get_reports():
-    """Query the database to get dog friends and dog reports """
+def friends_page():
+    """The whole barn's friendships"""
 
-    dog = get_by_id(Dog, request.values.get('currentDogId'))
-    if dog is None:
-        return jsonify({'error': 'That dog is no longer in the barn'}), 404
+    return render_template("friends.html")
 
-    # average each command over the shifts in which it was scored
-    scores = [row.score for row in
-              Dogshiftcommands.query.join(Dogshift, Dogshiftcommands.dogshift_id == Dogshift.dogshift_id)
-              .filter(Dogshift.dog_id == dog.dog_id)
-              if row.score]
 
-    averages = []
-    for i in range(len(COMMANDS)):
-        scored = [int(score[i]) for score in scores if score[i:i + 1] in list("12345")]
-        averages.append(round(sum(scored) / len(scored), 2) if scored else 0)
+@app.route('/friends.json')
+@login_required
+def friends_data():
+    """Dogs, and how many shifts each pair has played in. ?dog=1 keeps only that dog and its friends."""
 
-    command_data = {
-        "labels": [label for _, label in COMMANDS],
-        "datasets": [{
-            "data": averages,
-            "backgroundColor": COMMAND_COLORS,
-            "hoverBackgroundColor": ["#C0C2C0"] * len(COMMANDS)
-        }]
-    }
+    only = to_int(request.args.get('dog'))
 
-    # the current dog is the first node, and every friend links back to it
-    friend_ids = set()
-    for playmates in Dogplaymates.query.filter_by(dog_id=dog.dog_id):
-        friend_ids.update([playmates.play_mate1, playmates.play_mate2])
-    friend_ids -= {None, dog.dog_id}
+    # both dogs' pupdates can mention the same session, so count each pair once per shift
+    sessions = set()
+    for row in Dogplaymates.query:
+        for friend in {row.play_mate1, row.play_mate2} - {None, row.dog_id}:
+            sessions.add((row.shift_id, *sorted((row.dog_id, friend))))
 
-    friends = Dog.query.filter(Dog.dog_id.in_(friend_ids)).order_by(Dog.dog_name).all()
+    pairs = Counter((a, b) for _, a, b in sessions)
 
-    dog_nodes = [{'node': d.dog_name, 'source': dog.dog_name} for d in [dog] + friends]
-    dog_links = [{'source': 0, 'target': i} for i in range(1, len(dog_nodes))]
+    if only is not None:
+        pairs = {pair: count for pair, count in pairs.items() if only in pair}
 
-    return jsonify({'dog_nodes': dog_nodes, 'dog_links': dog_links,
-                    'command_data': command_data, 'has_scores': any(averages)})
+    in_a_pair = {dog_id for pair in pairs for dog_id in pair}
+    dogs = Dog.query.filter(Dog.dog_id.in_(in_a_pair)).order_by(Dog.dog_name)
+
+    return jsonify({'dogs': [{'id': dog.dog_id, 'name': dog.dog_name,
+                              'photo': url_for('static', filename='images/' + dog.photo),
+                              'url': url_for('dog_page', dog_id=dog.dog_id)} for dog in dogs],
+                    'friendships': [{'source': a, 'target': b, 'times': times}
+                                    for (a, b), times in sorted(pairs.items(), key=lambda p: (-p[1], p[0]))]})
+
+
+@app.route('/adddog', methods=['GET'])
+@login_required
+def add_dog_form():
+    """Show the intake form"""
+
+    return render_template("adddog.html", form={})
 
 
 @app.route('/adddog', methods=['POST'])
@@ -393,7 +442,7 @@ def add_dog():
 
     def reject(message):
         flash(message, 'error')
-        return redirect('/thebarn')
+        return render_template("adddog.html", form=request.form), 400
 
     dog_name = request.form.get('dog_name', '').strip()
     breed = request.form.get('breed', '').strip()
@@ -435,13 +484,14 @@ def add_dog():
     db.session.add(new_kennel)
     db.session.flush()
 
-    db.session.add(Dog(dog_name=dog_name, breed=breed, age=age, gender=gender,
+    new_dog = Dog(dog_name=dog_name, breed=breed, age=age, gender=gender,
                        kennel_id=new_kennel.kennel_id, altered=altered == 'true',
-                       intake_date=intake_date, dog_pic=filename))
+                       intake_date=intake_date, dog_pic=filename)
+    db.session.add(new_dog)
     db.session.commit()
 
     flash("You've added " + dog_name + " to the barn!", 'message')
-    return redirect("/thebarn")
+    return redirect(url_for('dog_page', dog_id=new_dog.dog_id))
 
 
 if __name__ == '__main__':

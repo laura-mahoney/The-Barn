@@ -1,0 +1,78 @@
+1|1|walkonleash,fetch|1233112|5,10|Lolo played on dog mountain for about 30 minutes and had a lot of fun playing with Spot and Willis in the yard. Her knees are improving slowly. Make sure to not wear her out too much.
+1|2|dogmountain,drills,fetch|4434345|11,1|Cooper is a big sweetie and he knows his manners so well. Make sure to not over-treat him because he's gaining weight.
+1|3|dogmountain,walkonleash,fetch|5534455|12,8|Chet is doing much better and got over his case of dog flu. He played with his girlfriend Billie, and they ran around the yard. Chet and I went on a long walk around the neighborhood and he did very well on leash.
+1|4|flirtpole,fetch|4442345|11,10|Snorkles is such a sweetheart. She is being kenneled with one of the puppies and is getting along well with him. I noticed she had a sore on her front right paw and it resulted in a lot of limping during playtime.
+1|5||1121111|1,7|Zelda is such a cute puppy and is very loving. She is still learning all of the basic commands, and has a lot of fun running around the yard with the bigger dogs.
+1|6|dogmountain,drills,walkonleash,fetch|5455445|8,11|Willis is going home soon! Yay! He had a very good day and spent a lot of time playing with Mila and Linus on Dog Mountain. His command skills have progressed a lot over the past few weeks and it's clear he is progressing at the barn.
+1|8|flirtpole,drills|3344444|6,10|Instead of playing fetch with Mila, I worked on basic obedience commands and it looks like she's improved a lot over the past few weeks being at the barn.
+1|9|fetch|4343234|14,15|This teenager, Spot, played really well with the puppies. He was a little bit mouthy with me and gave me little nibbles on my sweatshirt. I think he is hungry for treats! Oh, Spot!
+1|10||5545515|8,11|Matzo loved playing in the puppy pool today. He splashed around and had a great time. Make sure to only feed him 3/4 cup of food because he's on a diet. Also, this big guy just got adopted! He will be re-homed soon.
+1|11|flirtpole,drills|4345534|2,8|Linus is sick. Please make sure to give him his medicine with his food. It's in the top shelf of the cupboard. Today, he did a lot of great work on dog mountain and had a lot of fun.
+1|12||5555555|13,5|Billie is the perfect dog! She had a good day running around with the puppies and teaching them basic manners.
+1|13||2121211|14,15|Freckles is so adorable and had a good day playing with his brothers and Billie. Freckles is growing very fast. Don't forget to give him vitamins and salmon oil with his food.
+1|14||1121211|15,13|Toby is the runt of the litter and is growing slower. Make sure that during play sessions the other dogs don't push him around too much.
+1|15||2112211|14,13|Big Elf is the dominant puppy from his litter. Make sure he doesn't boss around Toby or Freckles. He is very 'in your face'. Big Elf is able to climb dog mountain! Good job, little guy.
+2|1|flirtpole,walkonleash,fetch|4344444|5,11|Today Lolo went up and down dog mountain many times. She's doing much better at it, and is working on her commands.
+2|2|dogmountain,walkonleash|4345445|10|
+2|3|drills,walkonleash|5555555|12,8|
+2|4|dogmountain,flirtpole,walkonleash,fetch|4433443|6,11|
+2|5||1211111|14,9|
+2|6|flirtpole,drills,walkonleash|3424345|8,10|
+2|7|dogmountain,fetch|3434355|2,3|Zilla had a great day. Make sure to give her lots of hugs.
+2|8|dogmountain,flirtpole,drills,walkonleash,fetch|3432355|10,9|
+2|9|dogmountain,walkonleash|3123322|7,15|
+2|10|drills,fetch|4434435|8,11|
+2|11||4545455|8,2|
+2|12|drills,walkonleash|5455455|9,5|
+2|13||1111221|15,14|
+2|14||1112111|15,13|
+2|15||1111111|14,13|
+3|1|drills,walkonleash|4434345|10,9|
+3|2|dogmountain,drills,walkonleash|4354354|9,10|
+3|3|dogmountain,flirtpole,walkonleash,fetch|5555555|12,10|
+3|4|dogmountain,flirtpole|3344444|10,5|
+3|5|walkonleash|1212111|1,9|
+3|6|dogmountain|4444443|11,10|
+3|7|dogmountain,flirtpole,drills,walkonleash|4443332|6,2|
+3|8|dogmountain,flirtpole,fetch|4343443|10,9|
+3|9|dogmountain,flirtpole,drills|4253241|15,8|
+3|10|dogmountain,flirtpole,drills,fetch|5555555|11,6|
+3|11|flirtpole,drills,walkonleash|2353425|2,10|
+3|12|dogmountain,flirtpole,drills,walkonleash,fetch|5555545|11,3|
+3|13||1121211|15,14|
+3|14||1111211|15,13|
+3|15||1211112|14,13|
+4|1|dogmountain,flirtpole,walkonleash|4443345|4,9|
+4|2|dogmountain,walkonleash|5442445|11,7|
+4|3|dogmountain,flirtpole,fetch|5444545|12,8|
+4|4|dogmountain,flirtpole,drills,walkonleash,fetch|4434434|11,10|
+4|5|dogmountain,flirtpole,drills,walkonleash,fetch|1211231|7,15|
+4|6|dogmountain,flirtpole,walkonleash,fetch|4454444|2,10|
+4|7|dogmountain,drills|4434344|9,10|
+4|8|drills|4445455|6,10|
+4|9|flirtpole,drills,walkonleash|4343343|15,10|
+4|10|dogmountain,fetch|5454544|8,11|
+4|11|flirtpole,walkonleash|5554454|2,8|
+4|12|walkonleash|5555555|3,7|
+4|13||1211111|15,14|
+4|14||1111111|15,13|
+4|15||2121211|14,13|
+5|1||0000000|10,6|
+6|1|walkonleash|4444444|6,10|
+6|2|dogmountain,flirtpole,walkonleash,fetch|4444444|6,10|
+6|3|drills,walkonleash|5555555|12,10|
+6|4|flirtpole,fetch|4444444|11,10|
+6|5|drills,fetch|4544444|1,7|
+6|6||4444444|8,3|
+6|7|walkonleash|3444444|2,11|
+6|8|walkonleash|3333333|6,11|
+6|9|dogmountain,walkonleash|2222222|15,13|
+6|10|dogmountain,drills,walkonleash|4544444|8,11|
+6|11|dogmountain,flirtpole,drills,walkonleash,fetch|3454545|8,2|
+6|12|dogmountain,flirtpole,drills,walkonleash,fetch|5555555|13,15|
+6|13|flirtpole,drills,walkonleash|1211111|15,14|
+6|14||1111111|13,15|
+6|15||1111111|13,14|
+7|2||0000000|4,6|Cooper is sick today.
+8|2||0000000|7,9|
+9|1|flirtpole|4444444|10,5|Lolo had a great day!

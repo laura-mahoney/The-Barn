@@ -1,97 +1,66 @@
 {% extends 'base.html' %}
+{% block title %}The barn{% endblock %}
 {% block content %}
-{# this is the main page that displays all dogs, their data, i.e. dashboard #}
-<div class="greeting">
-    <br>Welcome to The Barn, {{ crew.fname }}
-</div>
-
-<div class="row">
-<div class="recentAddNotes col-md-6">
-    {% if recent_shift %}
-        Latest Notes from {{ recent_shift.date_time.strftime("%B %d, %Y at %I:%M %p") }}:<br><br>
-        <span class="shiftNotes">{{ recent_shift.notes or "No general notes for this shift yet." }}</span><br>
-    {% else %}
-        No shifts yet. Add the first one below.<br>
-    {% endif %}
-    <br>
-    <br>
-
-    <form action="/addnotes" method="POST">
-        <br>
-        <div id="shiftTime">
-            <input type="date" name="date" aria-label="Shift date" required>
-            <input type="time" name="time" aria-label="Shift time" required>
-        </div>
-        <div id="shiftDuration">
-            <select name="duration_shift" aria-label="Duration">
-                <option value="">Duration</option>
-                <option value="1 hour">1 hour</option>
-                <option value="2 hours">2 hours</option>
-                <option value="3 hours">3 hours</option>
-                <option value="4 hours">4 hours</option>
-            </select>
-        </div>
-        <div id="otherCrew">
-            <select name="support_id" aria-label="Support crew member">
-                <option value="">Support (optional)</option>
-                {% for member in all_crew if member.crew_id != crew.crew_id %}
-                    <option value="{{ member.crew_id }}">{{ member.fname }} {{ member.lname }}</option>
-                {% endfor %}
-            </select>
-        </div><br>
-        <br>
-        <input type="submit" id="submitButton" name="createshift" value="ADD SHIFT NOTES"><br>
-    </form>
-</div>
-</div>
-
-<br>
-<div class="mainBoard row">
-    <div class="col-md-6" id="dogPictures">
-        <img src="{{ url_for('static', filename='images/plus_sign.jpg') }}" alt="Add a dog" class="dogPicture" id="plus">
-        {% for dog in dogs %}
-        <img src="{{ url_for('static', filename='images/' + dog.photo) }}" alt="{{ dog.dog_name }}" title="{{ dog.dog_name }}" id="dogp{{ dog.dog_id }}" class="dogPicture" data-dog="{{ dog.dog_id }}">
-        {% endfor %}
+<section class="today">
+    <div>
+        <h1>Welcome to The Barn, {{ crew.fname }}</h1>
+        {% if noted_shift %}
+        <h2>Latest shift notes <small>{{ noted_shift.date_time|day }}, {{ noted_shift.date_time|clock }}</small></h2>
+        <p class="shift-notes">{{ noted_shift.notes }}</p>
+        {% elif recent_shift %}
+        <p>The crew hasn't left any general notes yet.</p>
+        {% else %}
+        <p>No shifts yet. Start the first one here.</p>
+        {% endif %}
+        {% if recent_shift %}
+        <a href="{{ url_for('shift_notes', shift_id=recent_shift.shift_id) }}">Add to the last shift, {{ recent_shift.date_time|day }} at {{ recent_shift.date_time|clock }}</a>
+        {% endif %}
     </div>
-
-    <div class="col-md-6">
-        <div class="addDogForm" style="display:none">
-            <form action="/adddog" method="POST" enctype="multipart/form-data">
-                <h2>Intake Form</h2>
-                <label for="dog_name">Name:</label><br>
-                <input type="text" id="dog_name" name="dog_name" maxlength="20" required><br>
-                <label for="breed">Breed:</label><br>
-                <input type="text" id="breed" name="breed" maxlength="60" required><br>
-                <label for="age">Age:</label><br>
-                <input type="number" id="age" name="age" min="0" max="40" step="any" required><br>
-                <select name="gender" aria-label="Gender" required>
-                    <option value="">Gender</option>
-                    <option value="Female">Female</option>
-                    <option value="Male">Male</option>
+    <form class="panel" id="newShift" action="/addnotes" method="POST">
+        <h2>Start a shift</h2>
+        <div class="pair">
+            <label>Date <input type="date" name="date" required></label>
+            <label>Time <input type="time" name="time" required></label>
+        </div>
+        <div class="pair">
+            <label>Length
+                <select name="duration_shift">
+                    <option value="">Not sure yet</option>
+                    {% for length in ['1 hour', '2 hours', '3 hours', '4 hours'] %}<option>{{ length }}</option>{% endfor %}
                 </select>
-                <select name="altered" aria-label="Altered" required>
-                    <option value="">Altered</option>
-                    <option value="true">Yes</option>
-                    <option value="false">No</option>
-                </select><br>
-                <label for="intake_date">Intake Date:</label><br>
-                <input type="date" id="intake_date" name="intake_date" required><br><br>
-                <input type="file" id="new_dog_pic" name="new_dog_pic" aria-label="Photo" accept="image/jpeg,image/png" required><br><br>
-                <input type="submit" id="pupdateButton" name="adddog" value="ADD DOG"><br>
-            </form>
+            </label>
+            <label>Working with
+                <select name="support_id">
+                    <option value="">Nobody</option>
+                    {% for member in all_crew if member.crew_id != crew.crew_id %}
+                    <option value="{{ member.crew_id }}">{{ member.fname }} {{ member.lname }}</option>
+                    {% endfor %}
+                </select>
+            </label>
         </div>
+        <button class="button">Start shift</button>
+    </form>
+</section>
 
-        <div id="dogProfile" style="display:none">
-            <div id="intakeData"></div>
-            <div id="dogReport">
-                <h3>Playmates</h3>
-                <div id="friendGraph"></div>
-                <h3>Behavioral Skills</h3>
-                <p id="noScores">No skill scores yet.</p>
-                <div id="skillsChart"><canvas id="comChart"></canvas></div>
-            </div>
-        </div>
+<section class="pack">
+    <div class="bar">
+        <h2>The dogs</h2>
+        <input type="search" id="dogSearch" placeholder="Name or breed" aria-label="Search dogs by name or breed">
+        <a class="button quiet" href="/adddog">Add a dog</a>
     </div>
-</div>
-
+    <ul class="dogs" id="dogs">
+        {% for dog in dogs %}
+        <li data-search="{{ (dog.dog_name ~ ' ' ~ dog.breed)|lower }}">
+            <a href="{{ url_for('dog_page', dog_id=dog.dog_id) }}">
+                <img src="{{ url_for('static', filename='images/' + dog.photo) }}" alt="" width="288" height="288" loading="lazy">
+                <h3>{{ dog.dog_name }}</h3>
+                <p class="facts">{{ dog.age|age }}, {{ dog.breed }}</p>
+                <p class="latest">{{ latest_notes.get(dog.dog_id, "No pupdates yet.") }}</p>
+            </a>
+        </li>
+        {% endfor %}
+    </ul>
+    <p id="noDogs" hidden>No dogs match that search.</p>
+</section>
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/barn.js') }}"></script>{% endblock %}

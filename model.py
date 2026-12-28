@@ -6,6 +6,13 @@ from flask_sqlalchemy import SQLAlchemy
 
 db = SQLAlchemy()
 
+# (column, label) pairs. Scores are stored in the order of COMMANDS.
+ACTIVITIES = [('dogmountain', 'Dog mountain'), ('flirtpole', 'Flirt pole'), ('drills', 'Drills'),
+              ('walkonleash', 'Walk on leash'), ('pushups', 'Push-ups'), ('fetch', 'Fetch')]
+
+COMMANDS = [('wait', 'Wait'), ('sit', 'Sit'), ('down', 'Down'), ('drop', 'Drop'),
+            ('leaveit', 'Leave it'), ('shake', 'Shake'), ('stay', 'Stay')]
+
 ################### Barncrew, Positions, Dog, Kennel, Shift ###################
 
 class Barncrew(db.Model):
@@ -222,6 +229,30 @@ class Dogplaymates(db.Model):
     dog_id = db.Column(db.Integer, db.ForeignKey("dog.dog_id"), nullable=False)
     play_mate1 = db.Column(db.Integer, db.ForeignKey("dog.dog_id"), nullable=True)
     play_mate2 = db.Column(db.Integer, db.ForeignKey("dog.dog_id"), nullable=True)
+
+
+def save_pupdate(shift_id, dog_id, notes="", activities=(), scores=(), playmates=()):
+    """Add everything one pupdate records. The caller commits.
+
+    activities: names from ACTIVITIES that the dog did
+    scores: a score from 1 to 5, or None, for each of COMMANDS
+    playmates: up to two dog ids
+    """
+
+    dogshift = Dogshift(shift_id=shift_id, dog_id=dog_id, notes=notes)
+    activity = Activities(**{name: "yes" if name in activities else "no" for name, _ in ACTIVITIES})
+    command = Commands(**{name: score for (name, _), score in zip(COMMANDS, scores)})
+    db.session.add_all([dogshift, activity, command])
+    db.session.flush()
+
+    db.session.add(Dogshiftactivities(activity_id=activity.activity_id, dogshift_id=dogshift.dogshift_id))
+    db.session.add(Dogshiftcommands(commands_id=command.commands_id, dogshift_id=dogshift.dogshift_id,
+                                    score="".join(str(score or 0) for score in scores)))
+
+    if playmates:
+        db.session.add(Dogplaymates(shift_id=shift_id, dog_id=dog_id, play_mate1=playmates[0],
+                                    play_mate2=playmates[1] if len(playmates) > 1 else None))
+
 
 def connect_to_db(app, db_uri=None):
     """Connect the database to Flask app."""

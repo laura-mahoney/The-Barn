@@ -1,18 +1,47 @@
 {% extends 'base.html' %}
+{% block title %}Pupdates, a shift log for shelter dogs{% endblock %}
 {% block content %}
+<section class="hero">
+    <div>
+        <h1>Know how every dog is doing before your shift starts</h1>
+        <p>Pupdates is a shift log for the volunteers at The Barn, a dog shelter. Each crew writes down how the dogs did, so the next one can pick up where they left off.</p>
+        <div class="actions">
+            {% if "crew_id" in session %}
+            <a class="button" href="/thebarn">Go to the barn</a>
+            {% else %}
+            {% if config.DEMO_LOGIN %}
+            <form action="/demo" method="POST"><button class="button">Try the demo</button></form>
+            {% endif %}
+            <a class="button {{ 'quiet' if config.DEMO_LOGIN }}" href="/register">Join the crew</a>
+            {% endif %}
+        </div>
+    </div>
+    <img src="{{ url_for('static', filename='images/heart-mosaic.webp') }}" alt="A dog's face made of blue mosaic tiles, inside a hand-drawn heart" width="880" height="1000">
+</section>
 
-{% if "crew_id" not in session %}
+<section class="notes-band">
+    <h2>Real notes from the barn</h2>
+    <div class="quotes">
+        {% for name, photo, note in [
+            ('Linus', 'Linus.jpg', "Linus is sick. Please make sure to give him his medicine with his food. It's in the top shelf of the cupboard."),
+            ('Toby', 'Toby.jpg', "Toby is the runt of the litter. Make sure that during play sessions the other dogs don't push him around too much."),
+            ('Matzo', 'Matzo.jpg', "Matzo loved playing in the puppy pool today. Also, this big guy just got adopted!")] %}
+        <figure>
+            <img src="{{ url_for('static', filename='images/' + photo) }}" alt="{{ name }}" width="288" height="288">
+            <blockquote>{{ note }}</blockquote>
+            <figcaption>{{ name }}, 2017</figcaption>
+        </figure>
+        {% endfor %}
+    </div>
+</section>
 
-<a href="/register">
-    <img src="/static/images/cover_photo.png" alt="Pupdates: enter The Barn" id="coverphoto">
-</a>
-
-{% endif %}
-
-{% if "crew_id" in session %}
-<a href="/thebarn">
-    <img src="/static/images/cover_photo.png" alt="Pupdates: enter The Barn" id="coverphoto">
-</a>
-{% endif %}
-
+<section class="does">
+    <h2>What the crew keeps track of</h2>
+    <dl>
+        <div><dt>How they're feeling</dt><dd>Food, medicine, limps and good moods, in the words of whoever was there.</dd></div>
+        <div><dt>What they're learning</dt><dd>Seven commands scored from 1 to 5, so progress shows from shift to shift.</dd></div>
+        <div><dt>Who they play with</dt><dd>Every play session adds to a map of friendships across the barn.</dd></div>
+    </dl>
+</section>
+<footer class="site">Built by Laura Mahoney. The pupdates are from 2017.</footer>
 {% endblock %}

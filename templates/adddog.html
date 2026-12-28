@@ -1,0 +1,31 @@
+{% extends 'base.html' %}
+{% block title %}Add a dog{% endblock %}
+{% block content %}
+<section class="account">
+    <form class="panel" action="/adddog" method="POST" enctype="multipart/form-data">
+        <h1>Add a dog</h1>
+        <label>Name <input type="text" name="dog_name" maxlength="20" value="{{ form.get('dog_name', '') }}" required></label>
+        <label>Breed <input type="text" name="breed" maxlength="60" value="{{ form.get('breed', '') }}" required></label>
+        <div class="pair">
+            <label>Age in years <input type="number" name="age" min="0" max="40" step="any" value="{{ form.get('age', '') }}" required></label>
+            <label>Intake date <input type="date" name="intake_date" value="{{ form.get('intake_date', '') }}" required></label>
+        </div>
+        <div class="pair">
+            <label>Gender
+                <select name="gender" required>
+                    <option value="">Choose</option>
+                    {% for value in ['Female', 'Male'] %}<option {{ 'selected' if form.get('gender') == value }}>{{ value }}</option>{% endfor %}
+                </select>
+            </label>
+            <label>Altered
+                <select name="altered" required>
+                    <option value="">Choose</option>
+                    {% for value, label in [('true', 'Yes'), ('false', 'No')] %}<option value="{{ value }}" {{ 'selected' if form.get('altered') == value }}>{{ label }}</option>{% endfor %}
+                </select>
+            </label>
+        </div>
+        <label>Photo, JPG or PNG <input type="file" name="new_dog_pic" accept="image/jpeg,image/png" required></label>
+        <button class="button">Add dog</button>
+    </form>
+</section>
+{% endblock %}

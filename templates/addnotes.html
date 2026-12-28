@@ -1,98 +1,74 @@
 {% extends 'base.html' %}
+{% block title %}Shift pupdates{% endblock %}
 {% block content %}
-<div class="mainBoard row">
-    <div class="col-md-12">
-        <div class="formHeadings">
-            <h1>Add Pupdates</h1><br><br>
-        </div>
+<section class="shift">
+    <div class="bar">
+        <h1>Pupdates for {{ shift.date_time|day }}</h1>
+        <p>{{ shift.date_time|clock }}{% if shift.duration %}, {{ shift.duration }}{% endif %}. <b id="doneCount">{{ done|length }}</b> of {{ dogs|length }} dogs done.</p>
+        <progress id="doneBar" max="{{ dogs|length }}" value="{{ done|length }}" aria-label="Dogs done"></progress>
+    </div>
 
-        <div class="subText">
-            {{ crew.fname }}, provide pupdates for the following shift: <br>{{ shift.date_time.strftime("%B %d, %Y at %I:%M %p") }}<br>
-        </div>
-        <br>
-        <br>
-        <br>
-        {% for dog in dogs %}
-        <div class="dogNames" data-dog="{{ dog.dog_id }}">
-            {{ dog.dog_name }}
-            <img src="{{ url_for('static', filename='images/bone.png') }}" alt="Pupdate saved" id="bone{{ dog.dog_id }}" class="savedBone" style="display: none;">
-        </div>
-
-        <!-- the form will submit data to database about the dogs activities per shift -->
-        <div class="dogForm" id="dogForm{{ dog.dog_id }}" style="display: none;">
+    {% for dog in dogs %}
+    <details class="pupdate {{ 'done' if dog.dog_id in done }}" name="pupdate">
+        <summary>
+            <img src="{{ url_for('static', filename='images/' + dog.photo) }}" alt="" width="288" height="288" loading="lazy">
+            <span>{{ dog.dog_name }}</span>
+            <em>Saved</em>
+        </summary>
         <form class="pupdateForm" action="/dog/notes.json" method="POST">
-            <div>
-                <img src="{{ url_for('static', filename='images/' + dog.photo) }}" alt="{{ dog.dog_name }}" class="miniDogPicture">
-            </div><br><br>
+            <input type="hidden" name="shift-id" value="{{ shift.shift_id }}">
+            <input type="hidden" name="dog-id" value="{{ dog.dog_id }}">
 
-            <div class="row">
-            <div class="col-xs-8">
-                <strong>{{ dog.dog_name }}'s Skills:<br><br>Activities</strong><br><br>
-                <div class="row">
-                    {% for field, label in [('dogmountain', 'Dog Mountain'), ('flirtpole', 'Flirt Pole'), ('drills', 'Drills'), ('leash', 'Walk on Leash'), ('pushups', 'Push Ups'), ('fetch', 'Fetch')] %}
-                    <label class="col-xs-4">
-                        {{ label }}:
-                        <select name="{{ field }}">
-                            <option value="no">No</option>
-                            <option value="yes">Yes</option>
-                        </select>
-                    </label>
+            <label>How did {{ dog.dog_name }} do?
+                <textarea name="pupdatenotes" rows="4" maxlength="3000"></textarea>
+            </label>
+
+            <fieldset class="toggles">
+                <legend>Activities</legend>
+                {% for name, label in activities %}
+                <label><input type="checkbox" name="{{ name }}" value="yes"><span>{{ label }}</span></label>
+                {% endfor %}
+            </fieldset>
+
+            <div class="scores">
+                <p class="hint">Commands, from 1 (just starting) to 5 (has it down). Leave out any you didn't practice.</p>
+                {% for name, label in commands %}
+                <fieldset>
+                    <legend>{{ label }}</legend>
+                    <label><input type="radio" name="{{ name }}" value="" checked><span aria-label="Not practiced">–</span></label>
+                    {% for score in range(1, 6) %}
+                    <label><input type="radio" name="{{ name }}" value="{{ score }}"><span>{{ score }}</span></label>
                     {% endfor %}
-                </div><br>
+                </fieldset>
+                {% endfor %}
+            </div>
 
-                <strong>Commands<br>How well does {{ dog.dog_name }} know {% if dog.gender=='Female' %}her{% else %}his{% endif %} manners? Leave out any you didn't practice.</strong><br><br>
-                <!-- give score between 1 and 5 -->
-                <div class="row">
-                    {% for field, label in commands %}
-                    <div class="col-xs-3 commandScore">
-                        <select name="{{ field }}" aria-label="{{ label }}">
-                            <option value="">{{ label }}</option>
-                            {% for score in range(1, 6) %}
-                            <option value="{{ score }}">{{ label }}: {{ score }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                    {% endfor %}
-                </div><br>
-
-                <div class="playmates">
-                    <strong>Playmates</strong>
-                    {% for number in [1, 2] %}
-                    <select name="dog{{ number }}" aria-label="Playmate {{ number }}">
-                        <option value="">Playmate {{ number }}</option>
+            <div class="pair">
+                {% for number in [1, 2] %}
+                <label>{{ "Played with" if number == 1 else "And with" }}
+                    <select name="dog{{ number }}">
+                        <option value="">Nobody</option>
                         {% for friend in dogs if friend.dog_id != dog.dog_id %}
                         <option value="{{ friend.dog_id }}">{{ friend.dog_name }}</option>
                         {% endfor %}
                     </select>
-                    {% endfor %}
-                </div>
+                </label>
+                {% endfor %}
             </div>
 
-            <div class="col-xs-4">
-                <label for="notes{{ dog.dog_id }}">Pupdate</label>
-                <textarea class="pupdatebox" id="notes{{ dog.dog_id }}" name="pupdatenotes" rows="6" maxlength="3000"></textarea>
-                <br>
-                <br>
-                <input type="submit" class="pupdateButton" value="Submit Pupdate">
-                <p class="pupdateError error" role="alert"></p>
-
-                <input type="hidden" name="shift-id" value="{{ shift.shift_id }}">
-                <input type="hidden" name="dog-id" value="{{ dog.dog_id }}">
-            </div>
-            </div>
+            <button class="button">Save pupdate</button>
+            <p class="problem" role="alert"></p>
         </form>
-        </div>
-        <br>
-        {% endfor %}
+    </details>
+    {% endfor %}
 
-        <div class="formHeadings"><br>
-            <h1><label for="shiftNotes">Add Shift Notes</label></h1><br><br>
-        </div>
-        <form action="/submitnotes" id="generalNotes" method="POST">
-            <textarea class="textbox" id="shiftNotes" name="notes" maxlength="3000">{{ shift.notes or "" }}</textarea><br>
-            <input type="hidden" name="shift-id" value="{{ shift.shift_id }}"><br>
-            <input type="submit" id="submitButton" value="SUBMIT SHIFT NOTES"><br>
-        </form>
-    </div>
-</div>
+    <form class="panel" id="generalNotes" action="/submitnotes" method="POST">
+        <h2><label for="shiftNotes">Notes for the next crew</label></h2>
+        <p class="hint">Supplies, chores, anything about the barn itself</p>
+        <textarea id="shiftNotes" name="notes" rows="6" maxlength="3000">{{ shift.notes or "" }}</textarea>
+        <input type="hidden" name="shift-id" value="{{ shift.shift_id }}">
+        <button class="button">Save and finish shift</button>
+    </form>
+</section>
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/barn.js') }}"></script>{% endblock %}

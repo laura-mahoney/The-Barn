@@ -4,9 +4,10 @@ import os
 import pytest
 
 import seed
-from model import Activities, Barncrew, Barncrewshift, Dog, Dogshift, Kennel, Shift, db
+import server
+from model import (COMMANDS, Activities, Barncrew, Barncrewshift, Commands, Dog, Dogplaymates, Dogshift,
+                   Dogshiftactivities, Dogshiftcommands, Kennel, Shift, db)
 
-COMMANDS = ["wait", "sit", "down", "drop", "leaveit", "shake", "stay"]
 JPG = b"\xff\xd8\xff\xe0 a photo"
 
 
@@ -14,10 +15,14 @@ def pupdate(client, shift_id, dog_id=1, **fields):
     return client.post("/dog/notes.json", data={"shift-id": shift_id, "dog-id": dog_id, **fields})
 
 
-def report(client, dog_id=1):
-    answer = client.post("/reports.json", data={"currentDogId": dog_id})
-    assert answer.status_code == 200
-    return answer.json
+@pytest.fixture
+def no_history(barn):
+    """Clears the seeded shifts, for tests that count things"""
+
+    for table in (Dogshiftactivities, Dogshiftcommands, Activities, Commands, Dogplaymates, Dogshift,
+                  Barncrewshift, Shift):
+        table.query.delete()
+    db.session.commit()
 
 
 def new_dog(**changes):
@@ -31,7 +36,8 @@ def new_dog(**changes):
 def test_seed_loads_everything_once(barn):
     assert Dog.query.count() == 15
     assert Kennel.query.count() == 12
-    assert Shift.query.count() == 1
+    assert Shift.query.count() == 9
+    assert Dogshift.query.count() == 78
     assert all(member.password.startswith("$2") for member in Barncrew.query)
     assert seed.seed() is False
     assert Dog.query.count() == 15
@@ -75,9 +81,19 @@ def test_register_rejects_passwords_bcrypt_cannot_hash(client):
 @pytest.mark.parametrize("method, path, status", [
     ("get", "/thebarn", 302), ("post", "/addnotes", 302), ("get", "/addnotes/1", 302),
     ("post", "/submitnotes", 302), ("post", "/adddog", 302), ("post", "/dog/notes.json", 401),
-    ("get", "/getintakedata?currentDogId=1", 401), ("get", "/reports.json?currentDogId=1", 401)])
+    ("get", "/friends.json", 401), ("get", "/friends", 302), ("get", "/dogs/1", 302), ("get", "/adddog", 302)])
 def test_signed_out_visitors_are_turned_away(client, method, path, status):
     assert getattr(client, method)(path).status_code == status
+
+
+def test_demo_only_works_when_turned_on(client, monkeypatch):
+    assert b"Try the demo" not in client.get("/").data
+    assert client.post("/demo").location == "/sign_in"
+
+    monkeypatch.setitem(server.app.config, "DEMO_LOGIN", True)
+    assert b"Try the demo" in client.get("/").data
+    assert client.post("/demo").location == "/thebarn"
+    assert client.get("/thebarn").status_code == 200
 
 
 def test_logout_twice(crew):
@@ -87,9 +103,7 @@ def test_logout_twice(crew):
 
 # shifts
 
-def test_dashboard_works_before_the_first_shift(crew):
-    Shift.query.delete()
-    db.session.commit()
+def test_dashboard_works_before_the_first_shift(no_history, crew):
     page = crew.get("/thebarn")
     assert page.status_code == 200
     assert b"No shifts yet" in page.data
@@ -111,52 +125,74 @@ def test_shift_notes_show_on_the_dashboard(crew, shift_id):
     assert b"Quiet &lt;b&gt;morning&lt;/b&gt;" in crew.get("/thebarn").data
 
 
+def test_shift_page_shows_which_dogs_are_done(crew, shift_id):
+    assert b'<b id="doneCount">0</b>' in crew.get("/addnotes/%s" % shift_id).data
+    pupdate(crew, shift_id)
+    pupdate(crew, shift_id)
+    assert b'<b id="doneCount">1</b>' in crew.get("/addnotes/%s" % shift_id).data
+
+
 # pupdates and dog profiles
 
-def test_profile_shows_latest_pupdate(crew, shift_id):
-    pupdate(crew, shift_id, pupdatenotes="Good girl")
-    profile = crew.get("/getintakedata?currentDogId=1").json
-    assert (profile["name"], profile["recentnotes"]) == ("Lolo", "Good girl")
-    assert crew.get("/getintakedata?currentDogId=999").status_code == 404
+def test_every_seeded_dog_has_a_page(crew):
+    for dog in Dog.query:
+        page = crew.get("/dogs/%s" % dog.dog_id)
+        assert page.status_code == 200
+        assert dog.dog_name in page.text
+    assert crew.get("/dogs/999").status_code == 404
 
 
-def test_push_ups_are_saved(crew, shift_id):
+def test_profile_shows_pupdate(crew, shift_id):
+    pupdate(crew, shift_id, pupdatenotes="Good <i>girl</i>", pushups="yes", dog1="2")
+    page = crew.get("/dogs/1").text
+    assert "Good &lt;i&gt;girl&lt;/i&gt;" in page
+    assert "Push-ups" in page
+    assert "by Demo" in page
+    assert "Good &lt;i&gt;girl" in crew.get("/thebarn").text
+
+
+def test_activities_are_saved(no_history, crew, shift_id):
     page = crew.get("/addnotes/%s" % shift_id).data
     assert page.count(b'name="pushups"') == 15
-    pupdate(crew, shift_id, pushups="yes", dogmountain="no")
+    pupdate(crew, shift_id, pushups="yes")
     saved = Activities.query.one()
     assert (saved.pushups, saved.dogmountain) == ("yes", "no")
 
 
-def test_unscored_commands_dont_lower_the_average(crew, shift_id):
-    pupdate(crew, shift_id, **dict.fromkeys(COMMANDS, "4"))
+def test_unscored_commands_dont_lower_the_average(no_history, crew, shift_id):
+    pupdate(crew, shift_id, **{name: "4" for name, _ in COMMANDS})
     assert pupdate(crew, shift_id, wait="2").status_code == 200
 
-    data = report(crew)["command_data"]
-    assert data["labels"][0] == "Wait"
-    assert data["datasets"][0]["data"] == [3, 4, 4, 4, 4, 4, 4]
+    skills = {s["label"]: s for s in server.get_skills(server.get_pupdates(db.session.get(Dog, 1)))}
+    assert (skills["Wait"]["average"], skills["Wait"]["scores"]) == (3, [4, 2])
+    assert (skills["Stay"]["average"], skills["Stay"]["scores"]) == (4, [4])
 
 
-def test_friend_graph(crew, shift_id):
+def test_friendships(no_history, crew, shift_id):
     pupdate(crew, shift_id, dog1="2")
-    pupdate(crew, shift_id, dog1="2", dog2="3")
+    pupdate(crew, shift_id, dog_id=2, dog1="1", dog2="3")
     pupdate(crew, shift_id, dog1="1")
+    later = crew.post("/addnotes", data={"date": "2026-12-21", "time": "09:00"}).location.rsplit("/", 1)[1]
+    pupdate(crew, later, dog1="2")
 
-    data = report(crew)
-    assert [node["node"] for node in data["dog_nodes"]] == ["Lolo", "Chet", "Cooper"]
-    assert data["dog_links"] == [{"source": 0, "target": 1}, {"source": 0, "target": 2}]
-    assert data["has_scores"] is False
+    data = crew.get("/friends.json").json
+    assert [dog["name"] for dog in data["dogs"]] == ["Chet", "Cooper", "Lolo"]
+    assert data["friendships"] == [{"source": 1, "target": 2, "times": 2}, {"source": 2, "target": 3, "times": 1}]
+
+    assert [dog["name"] for dog in crew.get("/friends.json?dog=1").json["dogs"]] == ["Cooper", "Lolo"]
 
 
-def test_report_for_a_dog_without_pupdates(crew):
-    data = report(crew)
-    assert len(data["dog_nodes"]) == 1
-    assert data["has_scores"] is False
+def test_a_dog_without_pupdates(no_history, crew):
+    page = crew.get("/dogs/1").text
+    assert "No pupdates yet" in page
+    assert "No scores yet" in page
+    assert crew.get("/friends.json?dog=1").json == {"dogs": [], "friendships": []}
 
 
 def test_pupdate_for_a_missing_shift(crew):
+    before = Dogshift.query.count()
     assert pupdate(crew, 999).status_code == 400
-    assert Dogshift.query.count() == 0
+    assert Dogshift.query.count() == before
 
 
 # adding dogs
@@ -173,7 +209,9 @@ def test_add_dog(crew, barn):
     {"dog_name": ""}, {"dog_name": "Lolo"}, {"gender": "Gender"}, {"altered": "Altered"}, {"age": "old"},
     {"age": "nan"}, {"intake_date": ""}, {"photo": b"not an image"}])
 def test_add_dog_rejects_bad_details(crew, barn, changes):
-    crew.post("/adddog", data=new_dog(**changes), content_type="multipart/form-data")
+    answer = crew.post("/adddog", data=new_dog(**changes), content_type="multipart/form-data")
+    assert answer.status_code == 400
+    assert b'value="Mutt"' in answer.data
     assert Dog.query.count() == 15
     assert Kennel.query.count() == 12
     assert os.listdir(barn.config["UPLOAD_FOLDER"]) == []

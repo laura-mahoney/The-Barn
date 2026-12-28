@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% block title %}Barn friendships{% endblock %}
+{% block content %}
+<section class="friends">
+    <div class="bar">
+        <h1>Who plays with whom</h1>
+        <p>Thicker lines mean more shifts spent playing together. Drag the dogs around, or select one to visit its page.</p>
+    </div>
+    <div class="graph" data-src="{{ url_for('friends_data') }}"></div>
+    <h2>Best friends</h2>
+    <ol class="pairs" id="bestFriends"></ol>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<script src="{{ url_for('static', filename='js/friends.js') }}"></script>
+{% endblock %}

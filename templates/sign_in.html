@@ -1,21 +1,16 @@
 {% extends 'base.html' %}
+{% block title %}Sign in to Pupdates{% endblock %}
 {% block content %}
-
-
-<div class="signin">
-      <h1>Sign In</h1>
-        <form action="/sign_in" method="POST">
-            Enter Email
-            <br>
-            <input type="email" name="email" required><br>
-            <br>
-            Enter Password
-            <br>
-            <input type="password" name="password" required><br>
-            <br>
-            <input type="submit" value="Sign In">
-      </form>
-</div>
-
-
+<section class="account">
+    <form class="panel" action="/sign_in" method="POST">
+        <h1>Sign in</h1>
+        <label>Email <input type="email" name="email" autocomplete="email" required></label>
+        <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
+        <button class="button">Sign in</button>
+        <p>New to the crew? <a href="/register">Register</a></p>
+    </form>
+    {% if config.DEMO_LOGIN %}
+    <form class="demo" action="/demo" method="POST"><p>Just looking around?</p><button class="button quiet">Try the demo</button></form>
+    {% endif %}
+</section>
 {% endblock %}
