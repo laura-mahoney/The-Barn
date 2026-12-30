@@ -359,7 +359,7 @@ def test_reporting_and_clearing_an_alert(no_history, crew, shift_id):
 
     alert = DogAlert.query.one()
     assert (alert.dog_a_id, alert.dog_b_id, alert.shift_id) == (1, 2, shift_id)
-    for path in ("/dogs/1", "/dogs/2", "/friends", "/shifts/%s" % shift_id, "/addnotes/%s" % shift_id):
+    for path in ("/thebarn", "/dogs/1", "/dogs/2", "/friends", "/shifts/%s" % shift_id, "/addnotes/%s" % shift_id):
         assert "Growled over a toy" in crew.get(path).text
     assert "Keep apart from" in crew.get("/dogs/1").text
 
@@ -398,6 +398,15 @@ def test_an_alert_needs_another_dog_and_what_happened(no_history, crew, shift_id
     assert pupdate(crew, shift_id, **fields).status_code == status
     # nothing is half saved
     assert DogAlert.query.count() == DogPupdate.query.count() == 0
+
+
+def test_the_barn_page_only_warns_about_dogs_that_live_here(crew):
+    assert "Spot kept pinning Toby" in crew.get("/thebarn").text
+    crew.post("/dogs/14/home", data={"kennel": "adopted", "date": "2027-01-01"})
+    assert "Spot kept pinning Toby" not in crew.get("/thebarn").text
+    # it still counts if Toby comes back
+    crew.post("/dogs/14/home", data={"kennel": "3", "date": "2027-02-01"})
+    assert "Spot kept pinning Toby" in crew.get("/thebarn").text
 
 
 def test_two_dogs_have_one_alert_at_a_time(no_history, crew, shift_id):

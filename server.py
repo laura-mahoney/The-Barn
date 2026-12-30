@@ -453,6 +453,8 @@ def logged_in():
                            dogs=Dog.query.order_by(Dog.dog_name).options(selectinload(Dog.stays)).all(),
                            latest_notes=get_latest_notes(),
                            all_crew=Barncrew.query.order_by(Barncrew.fname, Barncrew.lname).all(),
+                           # dogs that have been adopted can't meet here
+                           alerts=[alert for alert in get_active_alerts() if alert.dog_a.kennel and alert.dog_b.kennel],
                            shift=shift,
                            shift_dogs=shift_dogs,
                            waiting=[dog for dog in shift_dogs if dog.dog_id not in saved],

@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% from 'pupdate_parts.html' import warning_sign %}
+{% from 'pupdate_parts.html' import keep_apart %}
 {% block title %}Barn friendships{% endblock %}
 {% block content %}
 <section class="friends">
@@ -12,13 +12,7 @@
     <h2 class="hidden-label">Dogs to keep apart</h2>
     <ul class="alerts">
         {% for alert in alerts %}
-        <li class="alert">
-            {{ warning_sign() }}
-            <div>
-                <h3>Keep <a href="{{ url_for('dog_page', dog_id=alert.dog_a_id) }}">{{ alert.dog_a.dog_name }}</a> and <a href="{{ url_for('dog_page', dog_id=alert.dog_b_id) }}">{{ alert.dog_b.dog_name }}</a> apart</h3>
-                <p>{{ alert.what_happened }} <a href="{{ url_for('shift_page', shift_id=alert.shift_id) }}">{{ alert.shift.date_time|day }}</a></p>
-            </div>
-        </li>
+        {{ keep_apart(alert) }}
         {% endfor %}
     </ul>
     {% endif %}
