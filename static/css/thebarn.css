@@ -7,7 +7,7 @@
   --mist: #eaf5fd;
   --deep: #24558f;
   --line: #cbdeec;
-  --ball: #e2f257; /* tennis ball: the one accent */
+  --ball: #c8ec62; /* tennis ball: the one accent */
   --problem: #c81e16;
   --gutter: max(5vw, 16px);
 }
@@ -728,7 +728,8 @@ legend { padding: 0; font-weight: 600; }
 }
 
 .toggles label { margin: 8px 6px 0 0; vertical-align: top; }
-.clash .toggles { margin-bottom: 18px; }
+.what-happened { display: block; margin-top: 16px; }
+.what-happened .hint { font-weight: 400; }
 .toggles span { padding: 0 16px; }
 .toggles input:checked + span, .scores input:checked + span { border-color: var(--ink); background: var(--ink); color: white; }
 .toggles .apart span { border-color: var(--problem); }

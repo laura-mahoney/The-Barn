@@ -66,18 +66,19 @@
                 {% endfor %}
             </fieldset>
 
-            <details class="more clash">
-                <summary>Any dogs {{ dog.dog_name }} didn't get along with?</summary>
+            <div class="clash">
                 <fieldset class="toggles">
-                    <legend class="hint">This warns every crew to keep them apart, until somebody clears it.</legend>
+                    <legend>Didn't get along with</legend>
                     {% for other in dogs if other.dog_id != dog.dog_id and other.dog_id not in apart %}
                     <label><input type="checkbox" name="clash" value="{{ other.dog_id }}"><span>{{ other.dog_name }}</span></label>
                     {% endfor %}
                 </fieldset>
-                <label>What happened?
-                    <textarea name="what-happened" rows="2" maxlength="500"></textarea>
+                {# appears once a dog is picked #}
+                <label class="what-happened" hidden>What happened?
+                    <textarea name="what-happened" rows="2" maxlength="500" disabled></textarea>
+                    <span class="hint">Every crew will be warned to keep them apart, until somebody clears it.</span>
                 </label>
-            </details>
+            </div>
 
             <button class="button">Save pupdate</button>
             <p class="problem" role="alert"></p>

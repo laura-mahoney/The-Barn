@@ -172,6 +172,13 @@ if (dogSearch) {
 const inDemo = Boolean(document.querySelector(".demo-note"));
 const unsaved = new Set();
 
+// "What happened?" is only asked, and only sent, while a dog is picked
+function askWhatHappened(form) {
+    const picked = Boolean(form.querySelector("[name=clash]:checked"));
+    form.querySelector(".what-happened").hidden = !picked;
+    form.elements["what-happened"].disabled = !picked;
+}
+
 // after reporting two dogs, both of their forms on this page warn about it
 function keepApart(dogId, other, whatHappened) {
     const form = document.querySelector(`#dog-${dogId} .pupdateForm`);
@@ -190,6 +197,7 @@ function keepApart(dogId, other, whatHappened) {
 
     form.querySelector(`[name=playmate][value="${other.dog}"]`)?.parentElement.classList.add("apart");
     form.querySelector(`[name=clash][value="${other.dog}"]`)?.parentElement.remove();
+    askWhatHappened(form);
 }
 
 // resolves to whether it saved
@@ -229,7 +237,6 @@ async function savePupdate(form) {
         // an alert is only reported once
         if (alerts.length && form.elements["what-happened"].value === whatHappened) {
             form.elements["what-happened"].value = "";
-            form.querySelector(".clash").open = false;
         }
 
         card.classList.add("done");
@@ -250,7 +257,12 @@ async function savePupdate(form) {
 }
 
 document.querySelectorAll(".pupdateForm").forEach((form) => {
-    form.addEventListener("input", () => unsaved.add(form));
+    form.addEventListener("input", () => {
+        unsaved.add(form);
+        askWhatHappened(form);
+    });
+    // going back to this page can bring earlier choices back after the script has run
+    window.addEventListener("pageshow", () => askWhatHappened(form));
     form.addEventListener("submit", async (event) => {
         event.preventDefault();
         if (await savePupdate(form) && !unsaved.has(form)) {
