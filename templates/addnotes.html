@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% from 'pupdate_parts.html' import warning_sign %}
+{% from 'pupdate_parts.html' import alert_dialogs, warning_sign %}
 {% block title %}Shift pupdates{% endblock %}
 {% block content %}
 <section class="shift">
@@ -29,7 +29,8 @@
 
             <ul class="alerts">
                 {% for alert in apart.values() %}
-                <li class="alert">{{ warning_sign() }}<p><b>Keep apart from {{ alert.other(dog.dog_id).dog_name }}.</b> {{ alert.what_happened }}</p></li>
+                <li class="alert">{{ warning_sign() }}<p><b>Keep apart from {{ alert.other(dog.dog_id).dog_name }}</b></p>
+                    <button type="button" data-opens="alert-{{ alert.alert_id }}" aria-haspopup="dialog">More</button></li>
                 {% endfor %}
             </ul>
 
@@ -91,6 +92,8 @@
         <input type="hidden" name="shift-id" value="{{ shift.shift_id }}">
         <button class="button">Save and finish shift</button>
     </form>
+    {{ alert_dialogs(alerts) }}
 </section>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='js/barn.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/alerts.js') }}"></script>
+<script src="{{ url_for('static', filename='js/barn.js') }}"></script>{% endblock %}

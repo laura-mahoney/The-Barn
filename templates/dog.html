@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% from 'pupdate_parts.html' import recorded, warning_sign %}
+{% from 'pupdate_parts.html' import alert_band, recorded %}
 {% block title %}{{ dog.dog_name }} at The Barn{% endblock %}
 {% block content %}
 <section class="profile">
@@ -19,30 +19,7 @@
     </div>
 </section>
 
-{% set active = alerts|rejectattr('cleared_on')|list %}
-{% if active %}
-<section class="alerts wide" aria-label="Dogs to keep apart">
-    {% for alert in active %}
-    {% set other = alert.other(dog.dog_id) %}
-    <div class="alert">
-        {{ warning_sign() }}
-        <div>
-            <h2>Keep apart from <a href="{{ url_for('dog_page', dog_id=other.dog_id) }}">{{ other.dog_name }}</a></h2>
-            <p>{{ alert.what_happened }} <a href="{{ url_for('shift_page', shift_id=alert.shift_id) }}">{{ alert.shift.date_time|day }}</a></p>
-            <details class="more">
-                <summary>Clear this alert</summary>
-                <form class="home" action="{{ url_for('clear_alert', dog_id=dog.dog_id, alert_id=alert.alert_id) }}" method="POST">
-                    <label>Why is it safe for {{ dog.dog_name }} and {{ other.dog_name }} to play together now?
-                        <textarea name="reason" rows="2" maxlength="500" required></textarea>
-                    </label>
-                    <div><button class="button">Clear alert</button></div>
-                </form>
-            </details>
-        </div>
-    </div>
-    {% endfor %}
-</section>
-{% endif %}
+{{ alert_band(alerts|rejectattr('cleared_on')|list, dog) }}
 
 <div class="columns">
     <section>
@@ -121,7 +98,8 @@
     </div>
 </div>
 {% endblock %}
-{% block scripts %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/alerts.js') }}"></script>
+
 <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
 <script src="{{ url_for('static', filename='js/friends.js') }}"></script>
 {% endblock %}

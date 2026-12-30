@@ -500,29 +500,74 @@ textarea { resize: vertical; }
 
 .alerts { display: grid; gap: 12px; }
 .alerts:empty, .alerts:not(:has(.alert)) { display: none; }
-.alerts.wide { gap: 0; }
-.alerts.wide .alert { padding: 20px var(--gutter); border-radius: 0; }
-.alerts.wide .alert + .alert { border-top: 1px solid white; }
+/* in the pupdate form they join up into one box */
+.pupdateForm .alerts { gap: 0; border: 2px solid var(--problem); border-radius: 12px; }
+.pupdateForm .alert { padding-block: 6px; border: 0; }
+.pupdateForm .alert + .alert .sign { visibility: hidden; height: 0; }
 
-.alert { display: flex; gap: 16px; padding: 16px 20px; border-radius: 12px; background: var(--problem); color: white; }
-.alert a, .alert .more summary { color: inherit; }
+.alert { display: flex; gap: 16px; padding: 16px 20px; border: 2px solid var(--problem); border-radius: 12px; background: white; }
 .alert p { max-width: 66ch; }
-.alert .more { max-width: 560px; }
-.alert .more summary { padding-bottom: 0; }
-.alert textarea { border-color: white; color: var(--ink); }
-.alert .button { border-color: white; background: white; color: var(--problem); }
-.alert .button:hover { background: var(--ink); color: white; }
-.alert :focus-visible { outline-color: white; }
 
 .sign { flex: none; width: 32px; height: 32px; }
-.sign path { fill: white; stroke: white; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.sign path + path { stroke: var(--problem); stroke-width: 2.6; }
+.sign path { fill: var(--problem); stroke: var(--problem); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.sign path + path { stroke: white; stroke-width: 2.6; }
 
-.alert.cleared { background: var(--mist); color: var(--ink); }
+.alert.cleared { border-color: transparent; background: var(--mist); }
 .alert.cleared .sign { display: none; }
 
-.friends .alerts { margin-bottom: 22px; }
-.shift .alert h3 { font-size: 18px; }
+.band { flex-wrap: wrap; align-items: center; gap: 12px 14px; padding: 16px var(--gutter); border-width: 2px 0; border-radius: 0; }
+.friends .band { margin-bottom: 22px; padding: 16px 20px; border-width: 2px; border-radius: 12px; }
+.band h2, .friends .band h2 { margin: 0 10px 0 0; font-size: 26px; }
+.band ul { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.band button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 14px;
+  border: 1px solid #7f93a5;
+  border-radius: 10px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pupdateForm .alert { align-items: center; }
+.pupdateForm .alert p { flex: 1; }
+.alert > button, .chosen button {
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--deep);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.band button span { color: var(--deep); font-size: 15px; text-decoration: underline; }
+.band button:hover { border-color: var(--ink); background: var(--mist); }
+
+dialog {
+  width: min(520px, 100vw - 32px);
+  max-height: calc(100dvh - 32px);
+  padding: 24px;
+  overflow-y: auto;
+  border: 0;
+  border-radius: 16px;
+  color: var(--ink);
+}
+
+dialog::backdrop { background: rgb(20 24 31 / .6); }
+dialog h2 { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; font-size: 26px; }
+dialog p { margin-bottom: 10px; overflow-wrap: break-word; }
+dialog > form { margin-top: 14px; }
 
 
 /* friendship graphs */
@@ -547,12 +592,13 @@ textarea { resize: vertical; }
 
 .graph line.apart { stroke: var(--problem); stroke-opacity: 1; stroke-width: 4px; stroke-dasharray: 9 9; }
 .graph .stop circle { fill: var(--problem); stroke: white; stroke-width: 2; }
+.graph .count { fill: white; stroke: none; font-size: 13px; }
 .graph .stop path { fill: none; stroke: white; stroke-width: 3; stroke-linecap: round; }
 
 .map .dog { cursor: pointer; }
-.map .dog circle { fill: white; stroke: var(--deep); stroke-width: 2; }
-.map .dog:hover circle, .map .dog:focus-visible circle, .map .dog[aria-pressed=true] circle { fill: var(--ball); stroke: var(--ink); stroke-width: 4; }
-.map .dog.warned circle { fill: var(--problem); stroke: var(--problem); stroke-width: 4; }
+.map .dog > circle { fill: white; stroke: var(--deep); stroke-width: 2; }
+.map .dog:hover > circle, .map .dog:focus-visible > circle, .map .dog[aria-pressed=true] > circle { fill: var(--ball); stroke: var(--ink); stroke-width: 4; }
+.map .dog.warned > circle { fill: var(--problem); stroke: var(--problem); stroke-width: 4; }
 .map .dog:focus-visible { outline: none; }
 
 .chosen {
@@ -565,7 +611,8 @@ textarea { resize: vertical; }
 
 /* once a dog is chosen, its details stay in view even if the map is taller than the screen */
 .graph:has([aria-pressed=true]) + .chosen { position: sticky; bottom: 8px; }
-.chosen .apart { color: var(--problem); font-weight: 700; }
+.chosen .apart { font-weight: 700; }
+.chosen .apart::before { margin-right: 6px; color: var(--problem); content: "\2715"; }
 
 .friends .bar { display: block; }
 .friends .bar p { margin-top: 10px; }
@@ -683,10 +730,11 @@ legend { padding: 0; font-weight: 600; }
 .clash .toggles { margin-bottom: 18px; }
 .toggles span { padding: 0 16px; }
 .toggles input:checked + span, .scores input:checked + span { border-color: var(--ink); background: var(--ink); color: white; }
-.toggles .apart span { border: 2px solid var(--problem); color: var(--problem); font-weight: 700; }
+.toggles .apart span { border-color: var(--problem); }
 .toggles .apart span { display: flex; align-items: center; gap: 6px; }
-.toggles .apart span::before { content: "Keep apart:"; font-size: 13px; }
-.toggles .apart input:checked + span { border-color: var(--problem); background: var(--problem); }
+.toggles .apart span::before { color: var(--problem); content: "Keep apart:"; font-size: 13px; font-weight: 700; }
+.toggles .apart input:checked + span { background: var(--problem); }
+.toggles .apart input:checked + span::before { color: white; }
 .toggles input:focus-visible + span, .scores input:focus-visible + span { outline: 3px solid var(--deep); outline-offset: 2px; }
 
 .scores { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 40px; }
@@ -715,6 +763,9 @@ legend { padding: 0; font-weight: 600; }
   .waiting { grid-template-columns: repeat(4, 1fr); gap: 14px 4px; }
   .waiting a { font-size: 15px; }
   .waiting img { width: 62px; height: 62px; }
+  .band h2 { flex: 1; }
+  .band ul:has(li + li) { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .band button { height: 100%; padding: 6px 10px; }
   .bar input { order: 3; flex: 1 1 100%; }
   .pack .button { margin-left: auto; }
   .scores { grid-template-columns: 1fr; }

@@ -200,11 +200,24 @@ function drawMap(box, data) {
     const parts = d3.treemap().size([width, height])(d3.hierarchy({children: groups.map((group) => ({group}))})
         .sum((d) => d.group ? Math.max(1.5, d.group.length) : 0).sort((a, b) => b.value - a.value));
     const random = d3.randomLcg(0.7);
-    parts.leaves().forEach((part) => {
+    const alerts = pairs.filter((d) => d.apart);
+    const arrangeAll = () => parts.leaves().forEach((part) => {
         const {group} = part.data;
         const inside = (d) => group.includes(d.source) && group.includes(d.target);
-        arrange(group, close.filter(inside), pairs.filter((d) => d.apart && inside(d)), part, radius, random);
+        arrange(group, close.filter(inside), alerts.filter(inside), part, radius, random);
     });
+
+    // red lines can join different groups. If they cross or run behind another dog, try again for a while.
+    const started = performance.now();
+    let best = null;
+    do {
+        arrangeAll();
+        const tangles = countTangles(dogs, alerts, radius);
+        if (!best || tangles < best.tangles) {
+            best = {tangles, spots: dogs.map((d) => [d.x, d.y])};
+        }
+    } while (best.tangles && performance.now() - started < 600);
+    dogs.forEach((d, i) => { [d.x, d.y] = best.spots[i]; });
 
     const svg = d3.select(box).append("svg").attr("viewBox", [0, 0, width, height]);
     const lines = svg.append("g").selectAll("line").data(pairs).join("line")
@@ -212,13 +225,27 @@ function drawMap(box, data) {
         .attr("stroke-width", (d) => 1.5 + 6 * (d.times || 0) / most)
         .attr("x1", (d) => d.source.x).attr("y1", (d) => d.source.y)
         .attr("x2", (d) => d.target.x).attr("y2", (d) => d.target.y);
+    const alertsFor = (dog) => alerts.filter((d) => d.source === dog || d.target === dog).length;
     const nodes = svg.append("g").selectAll("g").data(dogs).join("g")
         .attr("class", "dog").attr("role", "button").attr("tabindex", 0)
-        .attr("aria-label", (d) => d.name)
+        .attr("aria-label", (d) => d.name + (alertsFor(d) ? `, keep apart from ${alertsFor(d)} other${alertsFor(d) === 1 ? "" : "s"}` : ""))
         .attr("transform", (d) => `translate(${d.x},${d.y})`);
     drawPhotos(svg, nodes, radius);
-    const stops = drawStops(svg, pairs)
-        .attr("transform", (d) => `translate(${(d.source.x + d.target.x) / 2},${(d.source.y + d.target.y) / 2})`);
+
+    // if there still isn't a clear way to draw the red lines, they wait until a dog is chosen, and until then each dog
+    // says how many others to keep it apart from
+    const showAlerts = !best.tangles;
+    const counts = nodes.filter((d) => !showAlerts && alertsFor(d)).append("g").attr("class", "stop")
+        .attr("transform", `translate(${radius * 0.75},${-radius * 0.75})`);
+    counts.append("circle").attr("r", 12);
+    counts.append("text").attr("class", "count").attr("y", 4.5).text(alertsFor);
+    // each red cross sits on its line at the spot that's furthest from any photo
+    const crossSpot = ({source, target}) => {
+        const spots = d3.range(0.3, 0.71, 0.05)
+            .map((along) => [source.x + along * (target.x - source.x), source.y + along * (target.y - source.y)]);
+        return d3.greatest(spots, ([x, y]) => d3.min(dogs, (dog) => Math.hypot(dog.x - x, dog.y - y)));
+    };
+    const stops = drawStops(svg, pairs).attr("transform", (d) => `translate(${crossSpot(d)})`);
 
     const panel = document.querySelector("#chosenDog");
     const hint = panel.innerHTML;
@@ -231,8 +258,8 @@ function drawMap(box, data) {
         const mine = pairs.filter(has);
         const apart = mine.filter((d) => d.apart);
 
-        lines.attr("display", (d) => (chosen ? has(d) : isClose(d) || d.apart) ? null : "none");
-        stops.attr("display", (d) => !chosen || has(d) ? null : "none");
+        lines.attr("display", (d) => (chosen ? has(d) : isClose(d) || (d.apart && showAlerts)) ? null : "none");
+        stops.attr("display", (d) => (chosen ? has(d) : showAlerts) ? null : "none");
         nodes.attr("aria-pressed", (d) => d === chosen)
             .classed("warned", (d) => apart.some((pair) => other(pair) === d))
             .classed("faded", (d) => chosen && d !== chosen && !mine.some((pair) => other(pair) === d));
@@ -253,7 +280,15 @@ function drawMap(box, data) {
         link.href = chosen.url;
         link.textContent = `See ${chosen.name}'s page`;
         panel.replaceChildren(
-            ...apart.map((d) => say(`Keep ${chosen.name} apart from ${other(d).name}. ${d.what} ${d.day}`, "apart")),
+            ...apart.map((d) => {
+                const line = say(`Keep ${chosen.name} apart from ${other(d).name}`, "apart");
+                const more = document.createElement("button");
+                more.type = "button";
+                more.dataset.opens = `alert-${d.id}`;
+                more.textContent = "More";
+                line.append(" ", more);
+                return line;
+            }),
             say(friends.length ? `${chosen.name} has played with ${inList.format(friends)}. The numbers are shifts together.`
                 : `${chosen.name} hasn't played with any other dogs yet.`),
             link);

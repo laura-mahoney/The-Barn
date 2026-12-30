@@ -1,14 +1,8 @@
 {% extends 'base.html' %}
-{% from 'pupdate_parts.html' import keep_apart %}
+{% from 'pupdate_parts.html' import alert_band %}
 {% block title %}The barn{% endblock %}
 {% block content %}
-{% if alerts %}
-<ul class="alerts wide" aria-label="Dogs to keep apart">
-    {% for alert in alerts %}
-    {{ keep_apart(alert) }}
-    {% endfor %}
-</ul>
-{% endif %}
+{{ alert_band(alerts) }}
 <section class="today">
     <div class="latest-shift" id="latestShift">
         <p>Welcome to The Barn, {{ crew.fname }}</p>
@@ -98,4 +92,5 @@
     <p id="noDogs" hidden>No dogs match that search.</p>
 </section>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='js/barn.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/alerts.js') }}"></script>
+<script src="{{ url_for('static', filename='js/barn.js') }}"></script>{% endblock %}

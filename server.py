@@ -757,8 +757,8 @@ def friends_data():
                               'photo': url_for('static', filename='images/' + dog.photo),
                               'url': url_for('dog_page', dog_id=dog.dog_id)} for dog in dogs],
                     'friendships': [{'source': pair.dog, 'target': pair.friend, 'times': pair.times} for pair in pairs],
-                    'alerts': [{'source': alert.dog_a_id, 'target': alert.dog_b_id, 'what': alert.what_happened,
-                                'day': format_day(alert.shift.date_time)} for alert in alerts]})
+                    'alerts': [{'source': alert.dog_a_id, 'target': alert.dog_b_id, 'id': alert.alert_id}
+                               for alert in alerts]})
 
 
 @app.route('/adddog', methods=['GET'])

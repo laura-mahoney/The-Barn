@@ -412,6 +412,9 @@ def test_the_barn_page_only_warns_about_dogs_that_live_here(crew):
 def test_two_dogs_have_one_alert_at_a_time(no_history, crew, shift_id):
     pupdate(crew, shift_id, clash=["2", "3"], **{"what-happened": "Growled"})
     assert DogAlert.query.count() == 2
+    # several alerts share one box, each with its own details to open
+    page = crew.get("/dogs/1").text
+    assert "Keep Lolo apart from" in page and page.count("<dialog") == page.count("data-opens") == 2
     answer = pupdate(crew, shift_id, dog_id=2, clash="1", **{"what-happened": "Growled"})
     assert answer.status_code == 409 and "already an alert" in answer.json["error"]
     assert DogAlert.query.count() == 2

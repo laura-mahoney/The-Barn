@@ -1,21 +1,14 @@
 {% extends 'base.html' %}
-{% from 'pupdate_parts.html' import keep_apart %}
+{% from 'pupdate_parts.html' import alert_band %}
 {% block title %}Barn friendships{% endblock %}
 {% block content %}
 <section class="friends">
     <div class="bar">
         <h1>Who plays with whom</h1>
-        <p>Blue lines join close friends. <span id="closeMeans"></span> Red dashed lines mean keep apart.</p>
+        <p>Blue lines join close friends. <span id="closeMeans"></span> Red means keep a dog apart from another: choose the dog to see which.</p>
     </div>
 
-    {% if alerts %}
-    <h2 class="hidden-label">Dogs to keep apart</h2>
-    <ul class="alerts">
-        {% for alert in alerts %}
-        {{ keep_apart(alert) }}
-        {% endfor %}
-    </ul>
-    {% endif %}
+    {{ alert_band(alerts) }}
 
     <div class="graph map" data-src="{{ url_for('friends_data') }}"></div>
     <div class="chosen" id="chosenDog" aria-live="polite" hidden><p>Choose a dog to see everyone it has played with.</p></div>
@@ -24,7 +17,8 @@
     <ol class="pairs" id="bestFriends"></ol>
 </section>
 {% endblock %}
-{% block scripts %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/alerts.js') }}"></script>
+
 <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
 <script src="{{ url_for('static', filename='js/friends.js') }}"></script>
 {% endblock %}
