@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% from 'pupdate_parts.html' import recorded, warning_sign %}
+{% from 'pupdate_parts.html' import alert_band, recorded, resolved %}
 {% block title %}Shift on {{ shift.date_time|day }}{% endblock %}
 {% block content %}
 <section class="shift">
@@ -34,22 +34,7 @@
     <h2>Shift pupdate</h2>
     <p class="shift-notes">{{ shift.pupdate.notes if shift.pupdate else "Nobody wrote about the barn as a whole on this shift." }}</p>
 
-    {% if alerts %}
-    <h2>Didn't get along</h2>
-    <ul class="alerts">
-        {% for alert in alerts %}
-        <li class="alert {{ 'cleared' if alert.cleared_on }}">
-            {{ warning_sign() }}
-            <div>
-                <h3><a href="{{ url_for('dog_page', dog_id=alert.dog_a_id) }}">{{ alert.dog_a.dog_name }}</a> and <a href="{{ url_for('dog_page', dog_id=alert.dog_b_id) }}">{{ alert.dog_b.dog_name }}</a></h3>
-                <p>{{ alert.what_happened }}</p>
-                {% if alert.cleared_on %}<p>Cleared {{ alert.cleared_on|day }} by {{ alert.clearer.short_name }}: {{ alert.cleared_reason }}</p>
-                {% else %}<p><b>Keep them apart.</b></p>{% endif %}
-            </div>
-        </li>
-        {% endfor %}
-    </ul>
-    {% endif %}
+    {{ alert_band(alerts|rejectattr('cleared_on')|list) }}
 
     <h2>Dog pupdates</h2>
     <ul class="recorded">
@@ -65,5 +50,13 @@
         <li>No dog pupdates from this shift.</li>
         {% endfor %}
     </ul>
+
+    {% set cleared = alerts|selectattr('cleared_on')|list %}
+    {% if cleared %}
+    <h2>Resolved conflicts</h2>
+    <p class="hint">These dogs didn't get along on this shift, but they can play together again.</p>
+    {{ resolved(cleared) }}
+    {% endif %}
 </section>
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/alerts.js') }}"></script>{% endblock %}

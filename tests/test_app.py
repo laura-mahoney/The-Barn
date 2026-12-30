@@ -383,7 +383,7 @@ def test_reporting_and_clearing_an_alert(no_history, crew, shift_id):
     alert = DogAlert.query.one()
     assert (alert.cleared_on, alert.cleared_reason, alert.clearer.fname) == (date(2028, 1, 1), "Walked together", "Demo")
     page = crew.get("/dogs/2").text
-    assert "Keep apart from" not in page and "Cleared January 1, 2028 by Demo" in page
+    assert "Keep apart from" not in page and "January 1, 2028: Demo C. cleared it. Walked together" in page
     assert crew.get("/friends.json").json["alerts"] == []
 
     # and it can happen again

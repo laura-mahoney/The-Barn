@@ -8,14 +8,14 @@
     <link rel="icon" href="{{ url_for('static', filename='images/heart-mosaic.webp') }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Josefin+Slab:wght@600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="{{ url_for('static', filename='css/thebarn.css') }}" rel="stylesheet">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="site">
     <a class="brand" href="{{ '/thebarn' if 'crew_id' in session else '/' }}">
-        <img src="{{ url_for('static', filename='images/paw.svg') }}" alt="" width="40" height="40">Pupdates
+        <img src="{{ url_for('static', filename='images/paw.svg') }}" alt="" width="36" height="36">Pupdates
     </a>
     <nav aria-label="Main">
         {% if "crew_id" in session %}

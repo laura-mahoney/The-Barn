@@ -10,7 +10,6 @@
   --ball: #e2f257; /* tennis ball: the one accent */
   --problem: #c81e16;
   --gutter: max(5vw, 16px);
-  --slab: 'Josefin Slab', Rockwell, Georgia, serif;
 }
 
 * {
@@ -44,14 +43,14 @@ ul, ol {
 }
 
 h1, h2 {
-  font-family: var(--slab);
   font-weight: 700;
-  line-height: 1.08;
+  line-height: 1.15;
+  letter-spacing: -.02em;
   text-wrap: balance;
 }
 
-h1 { font-size: clamp(34px, 5vw, 52px); }
-h2 { font-size: 30px; }
+h1 { font-size: clamp(30px, 4.4vw, 44px); }
+h2 { font-size: 25px; }
 h3 { font-size: 18px; line-height: 1.3; }
 
 small {
@@ -109,7 +108,8 @@ header.site nav { display: flex; gap: 22px; white-space: nowrap; }
 
 header.site .brand {
   gap: 10px;
-  font: 700 30px var(--slab);
+  font: 700 25px Figtree, system-ui, sans-serif;
+  letter-spacing: -.02em;
 }
 
 footer.site {
@@ -279,7 +279,7 @@ textarea { resize: vertical; }
   background: var(--sky);
 }
 
-.account h1 { font-size: 38px; }
+.account h1 { font-size: 32px; }
 
 
 /* landing page */
@@ -293,7 +293,7 @@ textarea { resize: vertical; }
   background: var(--sky);
 }
 
-.hero h1 { font-size: clamp(38px, 5.4vw, 68px); }
+.hero h1 { font-size: clamp(33px, 4.8vw, 60px); }
 .hero p { max-width: 34em; margin: 22px 0 30px; font-size: 19px; }
 .hero .heart { justify-self: center; width: min(100%, 540px); }
 .hero .heart img { display: block; }
@@ -357,7 +357,7 @@ textarea { resize: vertical; }
   background: var(--sky);
 }
 
-.today h2 { margin: 24px 0 12px; font-size: 24px; }
+.today h2 { margin: 24px 0 12px; font-size: 21px; }
 .today small { color: inherit; }
 .latest-shift h1 { margin: 4px 0 8px; }
 .today progress { display: block; margin-top: 16px; background: white; }
@@ -374,7 +374,7 @@ textarea { resize: vertical; }
 .starter[open] { padding: clamp(16px, 2vw, 24px); background: white; }
 .starter summary { display: block; text-align: center; list-style: none; }
 .starter summary::-webkit-details-marker { display: none; }
-.starter[open] summary { min-height: 0; margin-bottom: 14px; padding: 0; border: 0; background: none; color: var(--ink); font: 700 24px/1.1 var(--slab); text-align: left; }
+.starter[open] summary { min-height: 0; margin-bottom: 14px; padding: 0; border: 0; background: none; color: var(--ink); font: 700 21px/1.2 Figtree, system-ui, sans-serif; text-align: left; }
 .starter form { display: grid; gap: 18px; }
 
 .shift-notes { max-width: 62ch; margin-bottom: 14px; white-space: pre-wrap; }
@@ -407,7 +407,7 @@ textarea { resize: vertical; }
   border-radius: 14px;
 }
 
-.dogs h3 { margin-top: 12px; font: 700 25px/1.1 var(--slab); }
+.dogs h3 { margin-top: 12px; font: 700 21px/1.2 Figtree, system-ui, sans-serif; }
 .dogs a:hover h3 { color: var(--deep); text-decoration: underline; }
 
 .latest {
@@ -433,7 +433,7 @@ textarea { resize: vertical; }
 
 .profile .back { grid-column: 1 / -1; margin-bottom: -16px; }
 .profile img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 50%; border: 8px solid white; }
-.profile h1 { font-size: clamp(44px, 7vw, 76px); }
+.profile h1 { font-size: clamp(40px, 6vw, 64px); }
 .breed { font-size: 20px; }
 .profile dl { display: flex; flex-wrap: wrap; gap: 14px 36px; margin-top: 22px; }
 .profile dt { font-size: 15px; }
@@ -509,15 +509,16 @@ textarea { resize: vertical; }
 .alert p { max-width: 66ch; }
 
 .sign { flex: none; width: 32px; height: 32px; }
-.sign path { fill: var(--problem); stroke: var(--problem); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.sign path + path { stroke: white; stroke-width: 2.6; }
+.sign path { fill: var(--problem); stroke: var(--problem); stroke-width: 3.4; stroke-linejoin: round; stroke-linecap: round; }
+.sign path + path { stroke: white; stroke-width: 2.3; }
 
-.alert.cleared { border-color: transparent; background: var(--mist); }
-.alert.cleared .sign { display: none; }
+.resolved { margin-top: 10px; }
+.resolved li { padding: 12px 0; border-top: 1px solid var(--line); }
+.resolved p { max-width: 66ch; }
 
 .band { flex-wrap: wrap; align-items: center; gap: 12px 14px; padding: 16px var(--gutter); border-width: 2px 0; border-radius: 0; }
-.friends .band { margin-bottom: 22px; padding: 16px 20px; border-width: 2px; border-radius: 12px; }
-.band h2, .friends .band h2 { margin: 0 10px 0 0; font-size: 26px; }
+.friends .band, .shift .band { margin: 22px 0; padding: 16px 20px; border-width: 2px; border-radius: 12px; }
+.band h2, .friends .band h2 { margin: 0 10px 0 0; font-size: 21px; }
 .band ul { display: flex; flex-wrap: wrap; gap: 8px; }
 
 .band button {
@@ -565,7 +566,7 @@ dialog {
 }
 
 dialog::backdrop { background: rgb(20 24 31 / .6); }
-dialog h2 { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; font-size: 26px; }
+dialog h2 { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; font-size: 22px; }
 dialog p { margin-bottom: 10px; overflow-wrap: break-word; }
 dialog > form { margin-top: 14px; }
 
@@ -640,11 +641,11 @@ dialog > form { margin-top: 14px; }
 .shift > h2 { margin: 36px 0 12px; }
 
 .shift-list li { padding: 20px 0; border-top: 1px solid var(--line); }
-.shift-list h2 { font-size: 25px; }
+.shift-list h2 { font-size: 21px; }
 
 .recorded > li { display: flex; gap: 18px; padding: 18px 0; border-top: 1px solid var(--line); }
 .recorded img { flex: none; width: 64px; height: 64px; border-radius: 50%; object-fit: cover; }
-.recorded h3 { font: 700 23px var(--slab); }
+.recorded h3 { font-size: 20px; }
 
 progress {
   width: 100%;
@@ -667,7 +668,7 @@ progress::-moz-progress-bar { background: var(--deep); }
   align-items: center;
   gap: 16px;
   padding: 10px 0;
-  font: 700 23px var(--slab);
+  font: 700 20px Figtree, system-ui, sans-serif;
   cursor: pointer;
   list-style: none;
 }
@@ -754,7 +755,7 @@ legend { padding: 0; font-weight: 600; }
   .quotes blockquote { margin-top: 0; }
   .profile { grid-template-columns: 116px 1fr; align-items: start; }
   .profile img { border-width: 5px; }
-  .profile h1 { font-size: 42px; }
+  .profile h1 { font-size: 36px; }
   .breed { font-size: 17px; }
   .profile dl { grid-column: 1 / -1; gap: 12px 26px; }
   .dogs { grid-template-columns: 1fr 1fr; gap: 26px 16px; }

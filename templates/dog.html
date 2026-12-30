@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% from 'pupdate_parts.html' import alert_band, recorded %}
+{% from 'pupdate_parts.html' import alert_band, recorded, resolved %}
 {% block title %}{{ dog.dog_name }} at The Barn{% endblock %}
 {% block content %}
 <section class="profile">
@@ -58,19 +58,13 @@
         <section>
             <h2>Friends</h2>
             <div class="graph small" data-src="{{ url_for('friends_data', dog=dog.dog_id) }}" data-dog="{{ dog.dog_id }}"></div>
-            {% for alert in alerts if alert.cleared_on %}
-            {% if loop.first %}
+            {% set cleared = alerts|selectattr('cleared_on')|list %}
+            {% if cleared %}
             <details class="more">
-                <summary>Past alerts</summary>
-                <ul class="stays">
-            {% endif %}
-                    <li><b>{{ alert.other(dog.dog_id).dog_name }}</b>, {{ alert.shift.date_time|day }}: {{ alert.what_happened }}
-                        <span class="hint">Cleared {{ alert.cleared_on|day }} by {{ alert.clearer.short_name }}: {{ alert.cleared_reason }}</span></li>
-            {% if loop.last %}
-                </ul>
+                <summary>Resolved conflicts</summary>
+                {{ resolved(cleared, dog) }}
             </details>
             {% endif %}
-            {% endfor %}
         </section>
         <section>
             <h2>Kennels</h2>
