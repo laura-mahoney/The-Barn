@@ -17,7 +17,7 @@
 <section class="alert band" aria-label="Dogs to keep apart">
     {{ warning_sign() }}
     <h2>{% if alerts|length > 1 %}{{ "Keep %s apart from"|format(dog.dog_name) if dog else "Keep these dogs apart" }}{% else %}{{ keep_apart(alerts[0], dog) }}{% endif %}</h2>
-    <ul>
+    <ul{% if not dog %} class="two-dogs"{% endif %}>
         {% for alert in alerts %}
         <li>
             <button type="button" data-opens="alert-{{ alert.alert_id }}" aria-haspopup="dialog">
