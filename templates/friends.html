@@ -1,12 +1,31 @@
 {% extends 'base.html' %}
+{% from 'pupdate_parts.html' import warning_sign %}
 {% block title %}Barn friendships{% endblock %}
 {% block content %}
 <section class="friends">
     <div class="bar">
         <h1>Who plays with whom</h1>
-        <p>Thicker lines mean more shifts spent playing together. Drag the dogs around, or select one to visit its page.</p>
+        <p>Blue lines join close friends. <span id="closeMeans"></span> Red dashed lines mean keep apart.</p>
     </div>
-    <div class="graph" data-src="{{ url_for('friends_data') }}"></div>
+
+    {% if alerts %}
+    <h2 class="hidden-label">Dogs to keep apart</h2>
+    <ul class="alerts">
+        {% for alert in alerts %}
+        <li class="alert">
+            {{ warning_sign() }}
+            <div>
+                <h3>Keep <a href="{{ url_for('dog_page', dog_id=alert.dog_a_id) }}">{{ alert.dog_a.dog_name }}</a> and <a href="{{ url_for('dog_page', dog_id=alert.dog_b_id) }}">{{ alert.dog_b.dog_name }}</a> apart</h3>
+                <p>{{ alert.what_happened }} <a href="{{ url_for('shift_page', shift_id=alert.shift_id) }}">{{ alert.shift.date_time|day }}</a></p>
+            </div>
+        </li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+
+    <div class="graph map" data-src="{{ url_for('friends_data') }}"></div>
+    <div class="chosen" id="chosenDog" aria-live="polite" hidden><p>Choose a dog to see everyone it has played with.</p></div>
+
     <h2>Best friends</h2>
     <ol class="pairs" id="bestFriends"></ol>
 </section>

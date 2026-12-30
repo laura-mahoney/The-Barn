@@ -8,8 +8,8 @@ import sqlalchemy as sa
 from alembic import command as alembic
 from alembic.config import Config
 
-from model import (Activity, Barncrew, Command, Dog, DogPupdate, Kennel, KennelStay, Positions, Shift, ShiftCrew,
-                   ShiftPupdate, connect_to_db, db)
+from model import (Activity, Barncrew, Command, Dog, DogAlert, DogPupdate, Kennel, KennelStay, Positions, Shift,
+                   ShiftCrew, ShiftPupdate, connect_to_db, db)
 from server import app
 
 # the day of the newest shift in seed_data
@@ -139,6 +139,13 @@ def load_shifts(moved):
                        scores={command: int(score) for command, score in zip(commands, scores) if score != "0"},
                        playmate_ids=[int(playmate) for playmate in playmates.split(",") if playmate])
         db.session.add(pupdate)
+
+    # unlike the pupdates, these are made up: nobody wrote down which dogs clashed in 2017
+    for shift_number, dog_a, dog_b, what_happened, cleared_on, cleared_by, reason in read_rows("seed_data/alerts.txt"):
+        db.session.add(DogAlert(shift_id=shift_ids[int(shift_number) - 1], dog_a_id=int(dog_a), dog_b_id=int(dog_b),
+                                what_happened=what_happened, cleared_reason=reason or None,
+                                cleared_on=datetime.date.fromisoformat(cleared_on) + moved if cleared_on else None,
+                                cleared_by=int(cleared_by) if cleared_by else None))
 
 
 def seed():

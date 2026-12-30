@@ -293,6 +293,46 @@ class CommandScore(db.Model):
     command = db.relationship("Command")
 
 
+################### Dogs that don't get along ###################
+
+class DogAlert(db.Model):
+    """Two dogs that should be kept apart, because of something that happened on a shift.
+
+    A person always reports it and a person always clears it. It's never worked out from who has played together.
+    """
+
+    __tablename__ = "dog_alert"
+    __table_args__ = (
+        # the lower id goes first, so a pair can't be written down both ways. Also stops a dog paired with itself.
+        CheckConstraint("dog_a_id < dog_b_id", name="one_way_round"),
+        CheckConstraint("what_happened <> '' AND cleared_reason <> ''", name="not_blank"),
+        CheckConstraint("(cleared_on IS NULL) = (cleared_by IS NULL) AND (cleared_on IS NULL) = (cleared_reason IS NULL)",
+                        name="cleared_completely"),
+        # once an alert is cleared, the same two dogs can get a new one
+        Index("uq_dog_alert_active", "dog_a_id", "dog_b_id", unique=True,
+              postgresql_where=text("cleared_on IS NULL"), sqlite_where=text("cleared_on IS NULL")))
+
+    alert_id = db.Column(db.Integer, primary_key=True)
+    dog_a_id = db.Column(db.ForeignKey("dog.dog_id"), nullable=False, index=True)
+    dog_b_id = db.Column(db.ForeignKey("dog.dog_id"), nullable=False, index=True)
+    shift_id = db.Column(db.ForeignKey("shift.shift_id"), nullable=False, index=True)
+    what_happened = db.Column(db.String(500), nullable=False)
+    # empty while the dogs still have to be kept apart
+    cleared_on = db.Column(db.Date)
+    cleared_by = db.Column(db.ForeignKey("barncrew.crew_id"), index=True)
+    cleared_reason = db.Column(db.String(500))
+
+    dog_a = db.relationship("Dog", foreign_keys=dog_a_id)
+    dog_b = db.relationship("Dog", foreign_keys=dog_b_id)
+    shift = db.relationship("Shift")
+    clearer = db.relationship("Barncrew")
+
+    def other(self, dog_id):
+        """The dog that a dog has to be kept apart from"""
+
+        return self.dog_b if dog_id == self.dog_a_id else self.dog_a
+
+
 ################### Connecting ###################
 
 def database_uri(uri=None):

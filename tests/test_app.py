@@ -6,8 +6,8 @@ import pytest
 
 import seed
 import server
-from model import (Activity, Barncrew, Command, CommandScore, Dog, DogPupdate, Kennel, KennelStay, Shift, ShiftCrew,
-                   ShiftPupdate, db, dog_pupdate_activity, dog_pupdate_playmate)
+from model import (Activity, Barncrew, Command, CommandScore, Dog, DogAlert, DogPupdate, Kennel, KennelStay, Shift,
+                   ShiftCrew, ShiftPupdate, db, dog_pupdate_activity, dog_pupdate_playmate)
 
 JPG = b"\xff\xd8\xff\xe0 a photo"
 
@@ -26,7 +26,7 @@ def no_history(barn):
 
     for table in (dog_pupdate_activity, dog_pupdate_playmate):
         db.session.execute(table.delete())
-    for table in (CommandScore, DogPupdate, ShiftPupdate, ShiftCrew, Shift):
+    for table in (DogAlert, CommandScore, DogPupdate, ShiftPupdate, ShiftCrew, Shift):
         table.query.delete()
     db.session.commit()
 
@@ -44,6 +44,7 @@ def test_seed_loads_everything_once(barn):
     assert Kennel.query.count() == 12
     assert Shift.query.count() == 9
     assert DogPupdate.query.count() == 78
+    assert DogAlert.query.count() == 2
     assert all(member.password.startswith("$2") for member in Barncrew.query)
     assert seed.seed() is False
     assert Dog.query.count() == 15
@@ -131,6 +132,7 @@ def test_demo_changes_nothing(demo, barn):
     forms = {"/register": {"email": "new@example.com", "password": "x", "fname": "New", "lname": "Crew"},
              "/addnotes": {"date": "2026-01-01", "time": "09:00"},
              "/dogs/<int:dog_id>/home": {"kennel": "adopted", "date": "2026-01-01"},
+             "/dogs/<int:dog_id>/alerts/<int:alert_id>": {"reason": "Changed"},
              "/shifts/<int:shift_id>": {"date": "2026-01-01", "time": "09:00"},
              "/submitnotes": {"shift-id": "1", "notes": "Changed"},
              "/dog/notes.json": {"shift-id": "1", "dog-id": "1", "pupdatenotes": "Changed"},
@@ -142,7 +144,8 @@ def test_demo_changes_nothing(demo, barn):
     assert set(forms) == {rule.rule for rule in barn.url_map.iter_rules() if rule.methods - {"GET", "HEAD", "OPTIONS"}}
 
     for path, form in forms.items():
-        assert demo.post(path.replace("<int:dog_id>", "1").replace("<int:shift_id>", "1"), data=form).status_code in (302, 403)
+        assert demo.post(path.replace("<int:dog_id>", "1").replace("<int:shift_id>", "1")
+                         .replace("<int:alert_id>", "1"), data=form).status_code in (302, 403)
 
     db.session.expire_all()
     assert everything() == before
@@ -344,7 +347,65 @@ def test_a_dog_without_pupdates(no_history, crew):
     page = crew.get("/dogs/1").text
     assert "No pupdates yet" in page
     assert "No scores yet" in page
-    assert crew.get("/friends.json?dog=1").json == {"dogs": [], "friendships": []}
+    assert crew.get("/friends.json?dog=1").json == {"dogs": [], "friendships": [], "alerts": []}
+
+
+# dogs to keep apart
+
+def test_reporting_and_clearing_an_alert(no_history, crew, shift_id):
+    pupdate(crew, shift_id, playmate="2")
+    answer = pupdate(crew, shift_id, dog_id=2, clash="1", **{"what-happened": "Growled over a toy"})
+    assert answer.json["alerts"] == [{"dog": 1, "name": "Lolo"}]
+
+    alert = DogAlert.query.one()
+    assert (alert.dog_a_id, alert.dog_b_id, alert.shift_id) == (1, 2, shift_id)
+    for path in ("/dogs/1", "/dogs/2", "/friends", "/shifts/%s" % shift_id, "/addnotes/%s" % shift_id):
+        assert "Growled over a toy" in crew.get(path).text
+    assert "Keep apart from" in crew.get("/dogs/1").text
+
+    # the friendship is still there, for the page to draw in red
+    data = crew.get("/friends.json").json
+    assert [(pair["source"], pair["target"]) for pair in data["alerts"]] == [(1, 2)]
+    assert len(data["friendships"]) == 1
+    assert len(crew.get("/friends.json?dog=2").json["alerts"]) == 1
+    assert crew.get("/friends.json?dog=3").json["alerts"] == []
+
+    # it isn't cleared without a reason, or from the page of a dog that isn't part of it
+    clear = "/dogs/%s/alerts/%s"
+    crew.post(clear % (1, alert.alert_id), data={"reason": "  "})
+    assert crew.post(clear % (3, alert.alert_id), data={"reason": "Fine now"}).status_code == 404
+    db.session.expire_all()
+    assert DogAlert.query.one().cleared_on is None
+
+    crew.post(clear % (1, alert.alert_id), data={"reason": "Walked together"})
+    crew.post(clear % (1, alert.alert_id), data={"reason": "Too late"})
+    db.session.expire_all()
+    alert = DogAlert.query.one()
+    assert (alert.cleared_on, alert.cleared_reason, alert.clearer.fname) == (date(2028, 1, 1), "Walked together", "Demo")
+    page = crew.get("/dogs/2").text
+    assert "Keep apart from" not in page and "Cleared January 1, 2028 by Demo" in page
+    assert crew.get("/friends.json").json["alerts"] == []
+
+    # and it can happen again
+    assert pupdate(crew, shift_id, clash="2", **{"what-happened": "Again"}).status_code == 200
+    assert DogAlert.query.count() == 2
+
+
+@pytest.mark.parametrize("fields, status", [
+    ({"clash": "2"}, 400), ({"clash": "2", "what-happened": " "}, 400), ({"what-happened": "Growled"}, 400),
+    ({"clash": "1", "what-happened": "Growled at itself"}, 400), ({"clash": "2", "what-happened": "x" * 501}, 400)])
+def test_an_alert_needs_another_dog_and_what_happened(no_history, crew, shift_id, fields, status):
+    assert pupdate(crew, shift_id, **fields).status_code == status
+    # nothing is half saved
+    assert DogAlert.query.count() == DogPupdate.query.count() == 0
+
+
+def test_two_dogs_have_one_alert_at_a_time(no_history, crew, shift_id):
+    pupdate(crew, shift_id, clash=["2", "3"], **{"what-happened": "Growled"})
+    assert DogAlert.query.count() == 2
+    answer = pupdate(crew, shift_id, dog_id=2, clash="1", **{"what-happened": "Growled"})
+    assert answer.status_code == 409 and "already an alert" in answer.json["error"]
+    assert DogAlert.query.count() == 2
 
 
 def test_pupdate_for_a_missing_shift(crew):

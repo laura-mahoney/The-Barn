@@ -16,8 +16,8 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.routing import IntegerConverter
 from werkzeug.utils import secure_filename
 
-from model import (Activity, Barncrew, Command, Dog, DogPupdate, Kennel, KennelStay, Shift, ShiftCrew, ShiftPupdate,
-                   connect_to_db, db, dog_pupdate_playmate)
+from model import (Activity, Barncrew, Command, Dog, DogAlert, DogPupdate, Kennel, KennelStay, Shift, ShiftCrew,
+                   ShiftPupdate, connect_to_db, db, dog_pupdate_playmate)
 
 app = Flask(__name__)
 
@@ -303,6 +303,25 @@ def get_friendships(dog_id=None):
     return db.session.execute(query).all()
 
 
+def get_alerts(*conditions):
+    """Alerts about dogs that don't get along, newest first"""
+
+    return (DogAlert.query.join(DogAlert.shift).filter(*conditions)
+            .order_by(Shift.date_time.desc(), DogAlert.alert_id.desc())
+            .options(selectinload(DogAlert.dog_a), selectinload(DogAlert.dog_b), selectinload(DogAlert.shift),
+                     selectinload(DogAlert.clearer)).all())
+
+
+def get_active_alerts():
+    return get_alerts(DogAlert.cleared_on.is_(None))
+
+
+def about_dog(dog_id):
+    """Condition for alerts with a dog on either side"""
+
+    return (DogAlert.dog_a_id == dog_id) | (DogAlert.dog_b_id == dog_id)
+
+
 def get_skills(dog):
     """For each command: the average score, and the points of a line showing every score over time"""
 
@@ -483,7 +502,7 @@ def shift_notes(shift_id):
 
     dogs, saved = get_shift_dogs(shift)
 
-    return render_template("addnotes.html", shift=shift, saved=saved, dogs=dogs,
+    return render_template("addnotes.html", shift=shift, saved=saved, dogs=dogs, alerts=get_active_alerts(),
                            activities=Activity.query.order_by(Activity.activity_id).all(),
                            commands=Command.query.order_by(Command.command_id).all())
 
@@ -507,7 +526,8 @@ def shift_page(shift_id):
 
     shift = db.get_or_404(Shift, shift_id)
 
-    return render_template("shift.html", shift=shift, pupdates=get_pupdates(shift_id=shift_id))
+    return render_template("shift.html", shift=shift, pupdates=get_pupdates(shift_id=shift_id),
+                           alerts=get_alerts(DogAlert.shift_id == shift_id))
 
 
 @app.route('/shifts/<int:shift_id>', methods=['POST'])
@@ -561,6 +581,23 @@ def dog_form():
               for command in Command.query}
     scores = {command_id: score for command_id, score in scores.items() if score in range(1, 6)}
 
+    # dogs it didn't get along with
+    clashed = Dog.query.filter(Dog.dog_id.in_(ids_from_form("clash") - {dog.dog_id})).order_by(Dog.dog_name).all()
+    what_happened = request.form.get("what-happened", "").strip()
+    if clashed and not what_happened:
+        return jsonify({'error': 'Write what happened between %s and %s, so the next crew knows'
+                                 % (dog.dog_name, format_names([other.dog_name for other in clashed]))}), 400
+    if what_happened and not clashed:
+        return jsonify({'error': "Choose which dog %s didn't get along with" % dog.dog_name}), 400
+    if len(what_happened) > 500:
+        return jsonify({'error': 'What happened can be up to 500 characters'}), 400
+
+    already_apart = {alert.other(dog.dog_id) for alert in get_active_alerts() if dog in (alert.dog_a, alert.dog_b)}
+    for other in clashed:
+        if other in already_apart:
+            return jsonify({'error': "There's already an alert for %s and %s. Write this in the notes instead."
+                                     % (dog.dog_name, other.dog_name)}), 409
+
     # the form says which pupdate it is changing, so two people can't replace each other's by accident
     pupdate = DogPupdate.query.filter_by(shift_id=shift.shift_id, dog_id=dog.dog_id).first()
     already_written = (jsonify({'error': "Somebody else just wrote %s's pupdate. Copy your notes, then reload the page."
@@ -574,6 +611,9 @@ def dog_form():
     pupdate.record(notes=notes, activity_ids=ids_from_form("activity"), scores=scores,
                    playmate_ids=ids_from_form("playmate"))
     db.session.add(pupdate)
+    for other in clashed:
+        first, second = sorted((dog.dog_id, other.dog_id))
+        db.session.add(DogAlert(dog_a_id=first, dog_b_id=second, shift_id=shift.shift_id, what_happened=what_happened))
 
     try:
         db.session.commit()
@@ -582,7 +622,8 @@ def dog_form():
         db.session.rollback()
         return already_written
 
-    return jsonify({"message": "Pupdate saved for " + dog.dog_name, "pupdate": pupdate.pupdate_id})
+    return jsonify({"message": "Pupdate saved for " + dog.dog_name, "pupdate": pupdate.pupdate_id,
+                    "alerts": [{"dog": other.dog_id, "name": other.dog_name} for other in clashed]})
 
 
 @app.route('/submitnotes', methods=['POST'])
@@ -622,6 +663,7 @@ def dog_page(dog_id):
     dog = db.get_or_404(Dog, dog_id)
 
     return render_template("dog.html", dog=dog, pupdates=get_pupdates(dog_id=dog_id), skills=get_skills(dog),
+                           alerts=get_alerts(about_dog(dog_id)),
                            kennels=Kennel.query.order_by(Kennel.kennel_id).all(), today=date.today())
 
 
@@ -667,29 +709,54 @@ def change_home(dog_id):
     return redirect(url_for('dog_page', dog_id=dog_id))
 
 
+@app.route('/dogs/<int:dog_id>/alerts/<int:alert_id>', methods=['POST'])
+@login_required
+def clear_alert(dog_id, alert_id):
+    """Let two dogs play together again. The alert is kept, with who cleared it and why."""
+
+    alert = db.first_or_404(select(DogAlert).where(DogAlert.alert_id == alert_id, about_dog(dog_id)))
+    reason = request.form.get("reason", "").strip()
+    names = format_names([alert.dog_a.dog_name, alert.dog_b.dog_name])
+
+    if not 0 < len(reason) <= 500:
+        flash("Please Write Why It's Safe Now, in Up To 500 Characters", 'error')
+    elif alert.cleared_on:
+        flash("Somebody Already Cleared That Alert", 'message')
+    else:
+        alert.cleared_on, alert.cleared_by, alert.cleared_reason = date.today(), g.crew.crew_id, reason
+        db.session.commit()
+        flash("%s Can Play Together Again" % names, 'message')
+
+    return redirect(url_for('dog_page', dog_id=dog_id))
+
+
 @app.route('/friends')
 @login_required
 def friends_page():
     """The whole barn's friendships"""
 
-    return render_template("friends.html")
+    return render_template("friends.html", alerts=get_active_alerts())
 
 
 @app.route('/friends.json')
 @login_required
 def friends_data():
-    """Dogs, and how many shifts each pair has played in. ?dog=1 keeps only that dog and its friends."""
+    """Dogs, how many shifts each pair has played in, and who to keep apart. ?dog=1 keeps only that dog's."""
 
     only = to_int(request.args.get('dog'))
 
     pairs = get_friendships(only)
-    dogs = (Dog.query.filter(Dog.dog_id.in_({dog_id for pair in pairs for dog_id in (pair.dog, pair.friend)}))
+    alerts = [alert for alert in get_active_alerts() if only in (None, alert.dog_a_id, alert.dog_b_id)]
+    dogs = (Dog.query.filter(Dog.dog_id.in_({dog_id for pair in pairs for dog_id in (pair.dog, pair.friend)}
+                                            | {dog_id for alert in alerts for dog_id in (alert.dog_a_id, alert.dog_b_id)}))
             .order_by(Dog.dog_name))
 
     return jsonify({'dogs': [{'id': dog.dog_id, 'name': dog.dog_name,
                               'photo': url_for('static', filename='images/' + dog.photo),
                               'url': url_for('dog_page', dog_id=dog.dog_id)} for dog in dogs],
-                    'friendships': [{'source': pair.dog, 'target': pair.friend, 'times': pair.times} for pair in pairs]})
+                    'friendships': [{'source': pair.dog, 'target': pair.friend, 'times': pair.times} for pair in pairs],
+                    'alerts': [{'source': alert.dog_a_id, 'target': alert.dog_b_id, 'what': alert.what_happened,
+                                'day': format_day(alert.shift.date_time)} for alert in alerts]})
 
 
 @app.route('/adddog', methods=['GET'])

@@ -16,7 +16,9 @@ change is saved.
 - **Past shifts:** look back at any shift, with its shift pupdate and every dog pupdate.
 - **Dog pupdates:** for each dog, log activities, playmates and notes, and score seven commands from 1 to 5.
 - **Dog pages:** every pupdate in order, average scores with their history, and who the dog plays with.
-- **Friends:** a map of which dogs play together, with thicker lines for closer friends.
+- **Friends:** a map of close friends, with a red line between dogs that should be kept apart. Choosing a dog shows
+  everyone it has played with.
+- **Alerts:** report two dogs that didn't get along, and every crew is warned until somebody clears it and says why.
 - **Intake and adoption:** add a new dog with a photo, move it between kennels, and record its adoption.
 
 ![A dog's page, with its pupdates, skills and friends](docs/dog-page.jpg)
@@ -42,6 +44,10 @@ erDiagram
     activity ||--o{ dog_pupdate_activity : "is done in"
     dog_pupdate ||--o{ dog_pupdate_playmate : lists
     dog ||--o{ dog_pupdate_playmate : "is a playmate in"
+
+    dog ||--o{ dog_alert : "is one of two in"
+    shift ||--o{ dog_alert : "is where it happened"
+    barncrew |o--o{ dog_alert : clears
 
     positions { string pos_code PK }
     barncrew { int crew_id PK
@@ -92,6 +98,14 @@ erDiagram
     dog_pupdate_playmate { int pupdate_id PK, FK
         int dog_id FK "the pupdate's own dog"
         int playmate_id PK, FK }
+    dog_alert { int alert_id PK
+        int dog_a_id FK "always the lower id"
+        int dog_b_id FK
+        int shift_id FK
+        string what_happened
+        date cleared_on "empty while active"
+        int cleared_by FK
+        string cleared_reason }
 ```
 
 The choices behind it:
@@ -110,6 +124,9 @@ The choices behind it:
 - **Capital letters don't make a new person or dog.** Emails are stored in lower case, and a unique index on
   `lower(dog_name)` treats Lolo and LOLO as one dog.
 - **Friendships are derived, not stored.** They come from who each dog played with, so they can't drift out of date.
+- **Alerts are stored, not derived.** Two dogs that never played together may just not have met, so a person reports an
+  alert and a person clears it. The lower id always goes first, which makes Spot and Toby the same pair as Toby and
+  Spot, and a partial unique index allows each pair one active alert. Cleared alerts stay as history.
 
 The database enforces these itself, on PostgreSQL and SQLite, and `tests/test_database.py` checks that it does.
 
@@ -191,7 +208,7 @@ PORT=5001 python server.py
 
 Then open http://localhost:5001 and register an account.
 
-`seed.py` adds 15 dogs, a made-up crew and the pupdates written in 2017. It moves their dates so that the
+`seed.py` adds 15 dogs, a made-up crew, two made-up alerts and the pupdates written in 2017. It moves their dates so that the
 newest shift was yesterday. If the database already has data, it only updates the tables. **Back up first**, then run it after pulling changes to the data model.
 
 ### Settings

@@ -172,6 +172,26 @@ if (dogSearch) {
 const inDemo = Boolean(document.querySelector(".demo-note"));
 const unsaved = new Set();
 
+// after reporting two dogs, both of their forms on this page warn about it
+function keepApart(dogId, other, whatHappened) {
+    const form = document.querySelector(`#dog-${dogId} .pupdateForm`);
+    if (!form) {
+        return;
+    }
+
+    const row = document.createElement("li");
+    row.className = "alert";
+    const words = document.createElement("p");
+    const name = document.createElement("b");
+    name.textContent = `Keep apart from ${other.name}.`;
+    words.append(name, ` ${whatHappened}`);
+    row.append(document.querySelector("#warningSign").content.cloneNode(true), words);
+    form.querySelector(".alerts").append(row);
+
+    form.querySelector(`[name=playmate][value="${other.dog}"]`)?.parentElement.classList.add("apart");
+    form.querySelector(`[name=clash][value="${other.dog}"]`)?.parentElement.remove();
+}
+
 // resolves to whether it saved
 async function savePupdate(form) {
     const card = form.closest(".pupdate");
@@ -183,6 +203,7 @@ async function savePupdate(form) {
     problem.classList.remove("demo");
     // anything typed while this is saving makes it unsaved again
     unsaved.delete(form);
+    const whatHappened = form.elements["what-happened"].value;
 
     try {
         const answer = await fetch(form.action, {method: "POST", body: new FormData(form)});
@@ -197,7 +218,20 @@ async function savePupdate(form) {
         }
 
         // from now on this form changes the pupdate it just made
-        form.elements["pupdate-id"].value = (await answer.json()).pupdate;
+        const {pupdate, alerts} = await answer.json();
+        form.elements["pupdate-id"].value = pupdate;
+
+        const dog = {dog: form.elements["dog-id"].value, name: card.querySelector("summary span").textContent};
+        alerts.forEach((other) => {
+            keepApart(dog.dog, other, whatHappened);
+            keepApart(other.dog, dog, whatHappened);
+        });
+        // an alert is only reported once
+        if (alerts.length && form.elements["what-happened"].value === whatHappened) {
+            form.elements["what-happened"].value = "";
+            form.querySelector(".clash").open = false;
+        }
+
         card.classList.add("done");
 
         const done = document.querySelectorAll(".pupdate.done").length;

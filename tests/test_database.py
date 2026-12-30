@@ -13,8 +13,8 @@ from alembic.migration import MigrationContext
 from sqlalchemy.exc import IntegrityError
 
 import seed
-from model import (Activity, Barncrew, Command, CommandScore, Dog, DogPupdate, KennelStay, Shift, ShiftCrew, ShiftPupdate, db,
-                   dog_pupdate_playmate)
+from model import (Activity, Barncrew, Command, CommandScore, Dog, DogAlert, DogPupdate, KennelStay, Shift, ShiftCrew,
+                   ShiftPupdate, db, dog_pupdate_playmate)
 
 
 # rules
@@ -31,6 +31,13 @@ from model import (Activity, Barncrew, Command, CommandScore, Dog, DogPupdate, K
                        end_reason="moved"),
     lambda: KennelStay(dog_id=1, kennel_id=2, start_date=date(2016, 1, 1), end_date=date(2016, 1, 2)),  # no reason
     lambda: Shift(date_time=datetime(2026, 1, 1), hours=0),
+    lambda: DogAlert(dog_a_id=2, dog_b_id=1, shift_id=1, what_happened="Growled"),        # the wrong way round
+    lambda: DogAlert(dog_a_id=1, dog_b_id=1, shift_id=1, what_happened="Growled"),        # itself
+    lambda: DogAlert(dog_a_id=9, dog_b_id=14, shift_id=1, what_happened="Growled"),       # already has an alert
+    lambda: DogAlert(dog_a_id=1, dog_b_id=2, shift_id=1, what_happened=""),
+    lambda: DogAlert(dog_a_id=1, dog_b_id=2, shift_id=1, what_happened="Growled", cleared_on=date(2026, 1, 1)),
+    lambda: DogAlert(dog_a_id=1, dog_b_id=2, shift_id=1, what_happened="Growled", cleared_on=date(2026, 1, 1),
+                     cleared_by=1, cleared_reason=""),
     lambda: Activity(label="Fetch"),
     lambda: Barncrew(fname="A", lname="B", email="Capital@example.com", password="x"),
     lambda: Dog(dog_name="LOLO", breed="Mutt", gender="Male", altered=True, birth_date=date(2026, 1, 1), dog_pic="a.jpg"),

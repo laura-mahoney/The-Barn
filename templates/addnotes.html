@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% from 'pupdate_parts.html' import warning_sign %}
 {% block title %}Shift pupdates{% endblock %}
 {% block content %}
 <section class="shift">
@@ -9,9 +10,12 @@
         <progress id="doneBar" max="{{ dogs|length }}" value="{{ saved|length }}" aria-label="Dogs done"></progress>
     </div>
 
+    <template id="warningSign">{{ warning_sign() }}</template>
     <h2>Dog pupdates</h2>
     {% for dog in dogs %}
     {% set p = saved.get(dog.dog_id) %}
+    {% set apart = {} %}
+    {% for alert in alerts if dog in (alert.dog_a, alert.dog_b) %}{% set _ = apart.update({alert.other(dog.dog_id).dog_id: alert}) %}{% endfor %}
     <details class="pupdate {{ 'done' if dog.dog_id in saved }}" id="dog-{{ dog.dog_id }}" name="pupdate">
         <summary>
             <img src="{{ url_for('static', filename='images/' + dog.photo) }}" alt="" width="288" height="288" loading="lazy">
@@ -22,6 +26,12 @@
             <input type="hidden" name="shift-id" value="{{ shift.shift_id }}">
             <input type="hidden" name="dog-id" value="{{ dog.dog_id }}">
             <input type="hidden" name="pupdate-id" value="{{ p.pupdate_id if p }}">
+
+            <ul class="alerts">
+                {% for alert in apart.values() %}
+                <li class="alert">{{ warning_sign() }}<p><b>Keep apart from {{ alert.other(dog.dog_id).dog_name }}.</b> {{ alert.what_happened }}</p></li>
+                {% endfor %}
+            </ul>
 
             <label>How did {{ dog.dog_name }} do?
                 <textarea name="pupdatenotes" rows="4" maxlength="3000">{{ p.notes if p }}</textarea>
@@ -51,9 +61,22 @@
             <fieldset class="toggles">
                 <legend>Played with</legend>
                 {% for friend in dogs if friend.dog_id != dog.dog_id %}
-                <label><input type="checkbox" name="playmate" value="{{ friend.dog_id }}" {{ 'checked' if p and friend in p.playmates }}><span>{{ friend.dog_name }}</span></label>
+                <label class="{{ 'apart' if friend.dog_id in apart }}"><input type="checkbox" name="playmate" value="{{ friend.dog_id }}" {{ 'checked' if p and friend in p.playmates }}><span>{{ friend.dog_name }}</span></label>
                 {% endfor %}
             </fieldset>
+
+            <details class="more clash">
+                <summary>Any dogs {{ dog.dog_name }} didn't get along with?</summary>
+                <fieldset class="toggles">
+                    <legend class="hint">This warns every crew to keep them apart, until somebody clears it.</legend>
+                    {% for other in dogs if other.dog_id != dog.dog_id and other.dog_id not in apart %}
+                    <label><input type="checkbox" name="clash" value="{{ other.dog_id }}"><span>{{ other.dog_name }}</span></label>
+                    {% endfor %}
+                </fieldset>
+                <label>What happened?
+                    <textarea name="what-happened" rows="2" maxlength="500"></textarea>
+                </label>
+            </details>
 
             <button class="button">Save pupdate</button>
             <p class="problem" role="alert"></p>
