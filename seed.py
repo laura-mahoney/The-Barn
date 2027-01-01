@@ -115,7 +115,7 @@ def load_dogs(moved):
 
 
 def load_shifts(moved):
-    """Load the shifts and pupdates that were written at the barn in 2017"""
+    """Load the made-up shifts, pupdates and alerts"""
 
     shift_ids = []
     for date_time, hours, crew_id, support_ids, notes in read_rows("seed_data/shifts.txt"):
@@ -140,7 +140,6 @@ def load_shifts(moved):
                        playmate_ids=[int(playmate) for playmate in playmates.split(",") if playmate])
         db.session.add(pupdate)
 
-    # unlike the pupdates, these are made up: nobody wrote down which dogs clashed in 2017
     for shift_number, dog_a, dog_b, what_happened, cleared_on, cleared_by, reason in read_rows("seed_data/alerts.txt"):
         db.session.add(DogAlert(shift_id=shift_ids[int(shift_number) - 1], dog_a_id=int(dog_a), dog_b_id=int(dog_b),
                                 what_happened=what_happened, cleared_reason=reason or None,
