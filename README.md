@@ -23,6 +23,8 @@ change is saved.
 
 ![A dog's page, with its pupdates, skills and friends](docs/dog-page.jpg)
 
+![The friends map: blue lines join close friends, and a dashed red line marks two dogs to keep apart](docs/friends.jpg)
+
 ## The data model
 
 A pupdate exists at two levels. A **shift pupdate** is about the barn as a whole, and a **dog pupdate** is
